@@ -1,0 +1,1734 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Lattice Drift</title>
+<style>
+:root{
+  --bg:#0c0e0f; --panel:#141719; --panel2:#1b1f22; --line:#2a3034; --text:#d9ddd5; --dim:#7f8a86; --faint:#4a5450;
+  --acc:#e8b04a; --v0:#e8b04a; --v1:#5fc7c0; --v2:#d36b8f; --v3:#9aa8ff; --warn:#ff7a59;
+  --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+}
+*{box-sizing:border-box; -webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:var(--bg);color:var(--text);font-family:var(--mono);font-size:14px;-webkit-user-select:none;user-select:none;-webkit-text-size-adjust:100%}
+button{font-family:var(--mono);font-size:14px;color:var(--text);background:var(--panel2);border:1px solid var(--line);border-radius:10px;min-height:48px;padding:0 16px;touch-action:manipulation;cursor:pointer}
+button:active{background:#2a3034}
+button.on{background:var(--acc);color:#111;border-color:var(--acc)}
+button.big{font-size:16px;min-width:96px;font-weight:600}
+button.play.on{background:#e8b04a}
+input,select,textarea{font-family:var(--mono);font-size:16px;color:var(--text);background:var(--panel2);border:1px solid var(--line);border-radius:10px;min-height:48px;padding:0 12px}
+textarea{padding:10px;width:100%;min-height:120px;-webkit-user-select:text;user-select:text}
+header{position:sticky;top:0;z-index:5;background:rgba(12,14,15,.96);border-bottom:1px solid var(--line);padding:10px 14px;display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.brand{font-weight:700;letter-spacing:.18em;font-size:15px;margin-right:6px}
+.brand small{display:block;font-weight:400;letter-spacing:.05em;color:var(--dim);font-size:11px}
+.seedbox{display:flex;gap:6px;align-items:center}
+.seedbox input{width:130px}
+.spacer{flex:1}
+.tabs{display:flex;gap:6px}
+main{padding:12px 14px 60px}
+.view{display:none}.view.active{display:block}
+.padwrap{display:grid;grid-template-columns:minmax(0,1fr) 230px;gap:12px}
+@media (max-width:900px){.padwrap{grid-template-columns:1fr}}
+.padgrid{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;position:relative}
+.pad{height:clamp(76px,calc((100vh - 370px) / 4),170px);border-radius:14px;border:2px solid var(--line);background:#111416;color:var(--dim);display:flex;flex-direction:column;justify-content:space-between;align-items:flex-start;padding:8px 9px;font-size:11px;text-align:left;touch-action:none;position:relative;overflow:hidden;cursor:pointer}
+.pad .num{font-size:15px;font-weight:700;color:var(--text)}
+.pad .bar{position:absolute;left:0;bottom:0;height:5px;background:rgba(255,255,255,.55)}
+.pad.filled{color:#e9ece6;border-color:rgba(255,255,255,.12)}
+.pad.playing{border-color:#fff;box-shadow:0 0 0 3px rgba(255,255,255,.35) inset, 0 0 18px rgba(232,176,74,.35)}
+.pad.queued{animation:blink .32s steps(2) infinite}
+@keyframes blink{50%{border-color:#fff}}
+.pad:active{filter:brightness(1.35)}
+.side{display:flex;flex-direction:column;gap:10px}
+.vpads{display:grid;grid-template-columns:repeat(5,1fr);gap:8px}
+.vpad.hitsolo{color:#e8b04a;border-color:#e8b04a;font-size:13px}
+.vpad{min-height:64px;border-radius:12px;font-weight:700;font-size:15px;border:2px solid var(--line);touch-action:none}
+.vpad.muted{background:#0e1011 !important;color:#4a5450 !important;border-style:dashed}
+.mpads{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.mpad{min-height:78px;border-radius:12px;font-size:14px;font-weight:700;touch-action:none;border:2px solid var(--line);background:#16191b;line-height:1.2}
+.mpad small{display:block;font-weight:400;font-size:10px;color:var(--dim);margin-top:3px}
+.mpad.held{background:var(--warn);color:#111;border-color:var(--warn)}
+.mpad.held small{color:#111}
+.axis{font-size:11px;color:var(--dim);letter-spacing:.06em}
+.fieldwrap{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px}
+@media (max-width:900px){.fieldwrap{grid-template-columns:1fr}}
+#cFields{height:300px}
+.lane{background:var(--panel2);border-radius:12px;padding:8px 10px 2px;margin-bottom:8px}
+.lane .lab{display:flex;justify-content:space-between;font-size:13px;margin-bottom:6px}
+.lane .lab .lv{color:var(--acc)}
+.lane select{min-height:44px;font-size:15px;padding:0 8px;width:100%}
+.dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px;vertical-align:-1px}
+.grid{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:12px}
+@media (max-width:900px){.grid{grid-template-columns:1fr}}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:10px;position:relative}
+.ptitle{display:flex;justify-content:space-between;align-items:center;color:var(--dim);font-size:12px;letter-spacing:.08em;text-transform:uppercase;margin:0 2px 6px}
+.ptitle b{color:var(--text);font-weight:600}
+canvas{display:block;width:100%;touch-action:none}
+.col{display:flex;flex-direction:column;gap:12px}
+#cLattice{height:470px}
+#cProbs{height:120px}
+#cCA{height:210px}
+#cLog{height:160px}
+#cRoll{height:150px}
+.controls{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:12px;margin-top:12px}
+.group h3{margin:2px 2px 8px;font-size:12px;letter-spacing:.12em;text-transform:uppercase;color:var(--acc)}
+.ctl{padding:4px 2px 2px}
+.ctl .lab{display:flex;justify-content:space-between;font-size:13px}
+.ctl .lab span:last-child{color:var(--acc)}
+.ctl .lab span:first-child{color:var(--text)}
+input[type=range]{-webkit-appearance:none;appearance:none;width:100%;height:44px;background:transparent;border:0;padding:0;margin:0;min-height:44px}
+input[type=range]::-webkit-slider-runnable-track{height:8px;background:var(--line);border-radius:4px}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:34px;height:34px;border-radius:50%;background:var(--acc);margin-top:-13px;border:3px solid #0c0e0f}
+input[type=range]::-moz-range-track{height:8px;background:var(--line);border-radius:4px}
+input[type=range]::-moz-range-thumb{width:30px;height:30px;border-radius:50%;background:var(--acc);border:3px solid #0c0e0f}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.seg{display:flex;flex-wrap:wrap;gap:6px}
+.seg button{min-height:44px;padding:0 12px}
+.chips button{min-height:40px;padding:0 10px;font-size:13px}
+.rulebits{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:3px;margin:6px 0}
+.rb{background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:5px 2px;display:flex;flex-direction:column;align-items:center;gap:3px;min-height:56px;cursor:pointer}
+.rb .pat{display:flex;gap:1px}.rb .pat i,.rb .out i{display:block;width:8px;height:8px;border:1px solid var(--faint)}
+.rb .pat i.f,.rb .out i.f{background:var(--text);border-color:var(--text)}
+.rb.f .out i{background:var(--acc);border-color:var(--acc)}
+.rulenum{font-size:22px;font-weight:700;min-width:64px;text-align:center}
+.slots{display:grid;grid-template-columns:repeat(8,1fr);gap:6px}
+.slots button{padding:0;min-height:52px}
+.slots button.filled{border-color:var(--acc);color:var(--acc)}
+.slots.arm button{border-style:dashed;border-color:var(--warn)}
+#toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);background:#22282b;border:1px solid var(--acc);color:var(--text);padding:12px 18px;border-radius:12px;opacity:0;transition:opacity .25s;pointer-events:none;z-index:20;max-width:90vw;text-align:center}
+#toast.show{opacity:1}
+.stat{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:8px;margin-top:8px}
+.stat div{background:var(--panel2);border-radius:10px;padding:8px}
+.stat b{display:block;font-size:18px;color:var(--acc)}
+.stat span{font-size:11px;color:var(--dim)}
+.prose{max-width:860px;line-height:1.55;font-size:14px;-webkit-user-select:text;user-select:text}
+.prose h2{font-size:15px;letter-spacing:.1em;text-transform:uppercase;color:var(--acc);margin:22px 0 8px}
+.prose code{background:var(--panel2);padding:1px 5px;border-radius:5px}
+.prose li{margin:4px 0}
+pre.code{background:#0a0b0c;border:1px solid var(--line);border-radius:10px;padding:12px;overflow:auto;font-size:12.5px;line-height:1.45;-webkit-user-select:text;user-select:text;white-space:pre}
+.note{color:var(--dim);font-size:12px;line-height:1.5}
+.legend{display:flex;gap:12px;font-size:12px;color:var(--dim);flex-wrap:wrap}
+.legend i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:5px;vertical-align:-1px}
+.modal{position:fixed;inset:0;background:rgba(0,0,0,.6);display:none;align-items:center;justify-content:center;z-index:30}
+.modal.show{display:flex}
+.modal .box{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px;width:min(560px,92vw)}
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">LATTICE DRIFT<small>markov · automaton · logistic map</small></div>
+  <button id="bPlay" class="big play">▶ Play</button>
+  <button id="bTest" title="play a test tone">🔊 Test</button>
+  <span id="audioState" class="note" style="min-width:90px">audio: off</span>
+  <button id="bMutate">Mutate</button>
+  <button id="bRandom">Randomize</button>
+  <div class="seedbox"><input id="seed" value="drift-01" aria-label="seed" autocapitalize="off" autocomplete="off" spellcheck="false"><button id="bDice" title="new seed">⚄</button></div>
+  <div class="spacer"></div>
+  <div class="tabs seg" id="tabs">
+    <button data-v="play" class="on">Instrument</button>
+    <button data-v="pads">Pads</button>
+    <button data-v="export">Export</button>
+    <button data-v="drambo">Drambo</button>
+    <button data-v="guide">Guide</button>
+  </div>
+</header>
+
+<main>
+<!-- ============ INSTRUMENT ============ -->
+<section class="view active" id="view-play">
+  <div class="grid">
+    <div class="panel">
+      <div class="ptitle"><span>Just-intonation lattice · 3 → / 5 ↗ / 7 layers</span><b id="centerLab">centre 1/1</b></div>
+      <canvas id="cLattice"></canvas>
+      <div class="legend" id="legend"></div>
+      <div class="note">Tap a node to move the gravitational centre. Walkers are pulled toward it with strength <i>Gravity</i>; node glow = how often it has been visited.</div>
+    </div>
+    <div class="col">
+      <div class="panel">
+        <div class="ptitle"><span>Transition probabilities</span><b id="probLab">voice 1 · tap to switch</b></div>
+        <canvas id="cProbs"></canvas>
+      </div>
+      <div class="panel">
+        <div class="ptitle"><span>Rhythm automaton</span><b id="caLab">gen 0</b></div>
+        <canvas id="cCA"></canvas>
+        <div class="note">Bottom row = current generation (tap cells to edit the next one). Coloured marks show which generation each voice reads: canon in automaton-time.</div>
+      </div>
+      <div class="panel">
+        <div class="ptitle"><span>Logistic map · drag to set r</span><b id="logLab">r 3.700</b></div>
+        <canvas id="cLog"></canvas>
+      </div>
+    </div>
+  </div>
+
+  <div class="panel" style="margin-top:12px">
+    <div class="ptitle"><span>Rolling score · pitch in cents (12-TET grid faint)</span><b id="rollLab">—</b></div>
+    <canvas id="cRoll"></canvas>
+  </div>
+
+  <div class="panel" style="margin-top:12px">
+    <div class="ptitle"><span>Fields · slow mathematical modulation, once per bar</span><b id="fieldLab">all lanes at depth 0</b></div>
+    <div class="fieldwrap">
+      <canvas id="cFields"></canvas>
+      <div><div id="lanes"></div>
+        <div class="row"><button id="bSuggest">Suggested motion</button><button id="bRandFields">Randomize lanes</button><button id="bZeroFields">Depths to 0</button></div>
+      </div>
+    </div>
+    <p class="note"><b>Lorenz X/Y/Z</b>: a chaotic attractor, smooth and never repeating. X and Y flip between two lobes at unpredictable moments; Z breathes. <b>Fractal 1/f</b>: six random layers updating every 1, 2, 4… ticks, so slow swells carry smaller wanders. <b>Logistic x</b>: the map that already drives instability. Depth is bipolar; ±1 swings half the target's range each way. Pads capture lanes too, so each pad can move differently.</p>
+  </div>
+
+  <div class="controls" id="controls"></div>
+
+  <div class="controls">
+    <div class="panel group">
+      <h3>Elementary CA rule</h3>
+      <div class="row"><button id="ruleDn">−</button><div class="rulenum" id="ruleNum">110</div><button id="ruleUp">+</button><span class="note" id="ruleDrift"></span></div>
+      <div class="rulebits" id="ruleBits"></div>
+      <div class="seg chips" id="ruleChips"></div>
+      <div class="ctl" style="margin-top:8px"><div class="lab"><span>Steps per bar</span><span id="stepsVal">16</span></div>
+      <div class="seg" id="stepsSeg"></div></div>
+    </div>
+    <div class="panel group">
+      <h3>Memory</h3>
+      <div class="note" style="margin-bottom:8px">Tap a slot to recall. Arm <b>Store</b>, then tap a slot to save the current settings and seed.</div>
+      <div class="slots" id="slots"></div>
+      <div class="row" style="margin-top:10px">
+        <button id="bStore">Store</button>
+        <button id="bCopyPreset">Copy preset</button>
+        <button id="bPastePreset">Paste preset</button>
+        <button id="bSavePreset">Save .json</button>
+        <label class="row" style="position:relative"><button id="bLoadPreset" type="button">Load .json</button><input type="file" id="fPreset" accept=".json,application/json" style="position:absolute;inset:0;opacity:0;width:100%"></label>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ PADS ============ -->
+<section class="view" id="view-pads">
+  <div class="padwrap">
+    <div class="panel">
+      <div class="ptitle"><span>State pads</span><b id="padStatus">stopped</b></div>
+      <div class="row" style="margin-bottom:10px">
+        <div class="seg" id="padMode"><button data-v="launch" class="on">Launch</button><button data-v="capture">Capture</button><button data-v="clear">Clear</button></div>
+        <button id="bMap">Map 4×4</button>
+      </div>
+      <div class="row" style="align-items:stretch;gap:6px">
+        <div class="axis" style="writing-mode:vertical-rl;transform:rotate(180deg);text-align:center">intensity →</div>
+        <div style="flex:1"><div class="padgrid" id="padGrid"></div>
+        <div class="axis" style="text-align:center;margin-top:6px">harmonic distance →</div></div>
+      </div>
+      <div class="row" style="margin-top:12px">
+        <div><div class="axis">LAUNCH ON</div><div class="seg" id="quantSeg"><button data-v="1" class="on">1 bar</button><button data-v="2">2</button><button data-v="4">4</button><button data-v="8">8</button></div></div>
+        <div><div class="axis">GLIDE</div><div class="seg" id="glideSeg"><button data-v="0">Jump</button><button data-v="1">1</button><button data-v="2">2</button><button data-v="4" class="on">4</button><button data-v="8">8</button><button data-v="16">16</button></div></div>
+        <div><div class="axis">CURVE</div><div class="seg" id="curveSeg"><button data-v="lin">Linear</button><button data-v="in">Build</button><button data-v="out">Settle</button><button data-v="s" class="on">S</button></div></div>
+      </div>
+      <p class="note"><b>Launch</b> moves the system to a pad's state on the next bar boundary (or next 2/4/8), gliding over the chosen number of bars. The walkers and automaton never restart, so the music stays continuous. <b>Capture</b> stores the current settings (including Instrument-tab tweaks) into a pad. <b>Map 4×4</b> fills the grid from your current state: bottom-left is sparse, stable and consonant (breakdown); top-right is dense, chaotic and septimal (climax).</p>
+    </div>
+    <div class="side">
+      <div class="panel">
+        <div class="ptitle"><span>Transport</span><b id="padBar">—</b></div>
+        <button id="bPlay2" class="big play" style="width:100%">▶ Play</button>
+        <p class="note" style="margin:8px 0 0">Recording runs from Play. Export it in Export › <b>Last performance</b>.</p>
+      </div>
+      <div class="panel">
+        <div class="ptitle"><span>Voices</span><b>tap = mute</b></div>
+        <div class="vpads" id="vPads"></div>
+      </div>
+      <div class="panel">
+        <div class="ptitle"><span>Hold</span><button id="bLatch" style="min-height:34px;padding:0 10px;font-size:12px">Latch off</button></div>
+        <div class="mpads" id="mPads"></div>
+      </div>
+    </div>
+  </div>
+  <div class="panel" style="margin-top:12px">
+    <div class="ptitle"><span>Rolling score</span><b id="rollLab2">—</b></div>
+    <canvas id="cRoll2" style="height:170px"></canvas>
+  </div>
+</section>
+
+<!-- ============ EXPORT ============ -->
+<section class="view" id="view-export">
+  <div class="grid">
+    <div class="panel group">
+      <h3>Source</h3>
+      <div class="seg" id="srcSeg">
+        <button data-v="render" class="on">Seeded render</button>
+        <button data-v="perf">Last performance</button>
+      </div>
+      <p class="note">A seeded render replays the system from bar 0 with the current settings and seed: identical every time. "Last performance" is exactly what you heard while playing, including your live tweaks.</p>
+      <div class="row">
+        <div class="ctl" style="flex:1;min-width:200px"><div class="lab"><span>Start bar</span><span id="startVal">0</span></div><input type="range" id="startBar" min="0" max="512" step="1" value="0"></div>
+        <div class="ctl" style="flex:1;min-width:200px"><div class="lab"><span>Length (bars)</span><span id="lenVal">32</span></div><input type="range" id="lenBars" min="1" max="256" step="1" value="32"></div>
+      </div>
+      <h3 style="margin-top:14px">Tuning</h3>
+      <div class="seg" id="tunSeg">
+        <button data-v="velcode" class="on">JI · velocity-coded</button>
+        <button data-v="12tet">12-TET nearest</button>
+        <button data-v="bend">JI · pitch bend ch1–4</button>
+      </div>
+      <p class="note" id="tunNote"></p>
+      <h3 style="margin-top:14px">Layout</h3>
+      <div class="seg" id="laySeg">
+        <button data-v="pervoice" class="on">One file per voice</button>
+        <button data-v="merged">Merged, one track</button>
+        <button data-v="type1">Multitrack (type 1)</button>
+      </div>
+      <p class="note">Drambo imports only the first track of a MIDI file, so "one file per voice" (one sequencer track each) or "merged" are the Drambo-friendly layouts.</p>
+      <div class="row" style="margin-top:12px">
+        <button class="big" id="bRender">Render preview</button>
+        <button class="big" id="bExportMidi">Export MIDI</button>
+        <button class="big" id="bExportWav">Export WAV</button>
+        <button id="bCalib">Cents calibration file</button>
+      </div>
+      <p class="note" id="dlNote"></p>
+      <p class="note">When <i>Spatial orbit</i> or a brightness lane is active, the files also carry CC10 (pan) and CC74 (brightness) for synths that respond to them. Drambo's sequencer import may ignore these; for motion inside Drambo, use the Lorenz and fractal modulators on the Drambo tab.</p>
+    </div>
+    <div class="col">
+      <div class="panel">
+        <div class="ptitle"><span>Render overview</span><b id="renderLab">—</b></div>
+        <canvas id="cRender" style="height:240px"></canvas>
+        <div class="stat" id="renderStats"></div>
+      </div>
+      <div class="panel">
+        <div class="ptitle"><span>Empirical node distribution (top 16)</span><b>≈ stationary distribution</b></div>
+        <canvas id="cHist" style="height:180px"></canvas>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ DRAMBO ============ -->
+<section class="view" id="view-drambo">
+  <div class="prose">
+    <h2>Getting the MIDI into Drambo</h2>
+    <ol>
+      <li>Export → choose layout and tuning → <b>Export MIDI</b>. In the sandboxed viewer the files arrive as a <code>.zip</code>; tap it in the Files app to unpack.</li>
+      <li>Move the <code>.mid</code> files into <b>On My iPad › Drambo</b> (users report Drambo's importer is happiest browsing its own folder).</li>
+      <li>In Drambo: open a sequencer clip's editor (edit button left of record) → <b>MIDI</b> → <b>Import from MIDI file</b>. One voice file per track.</li>
+      <li>Set the clip to the same steps-per-bar you used here (16 by default) so notes land on steps.</li>
+    </ol>
+    <h2>Microtonal playback in Drambo</h2>
+    <p>Drambo has no Scala/tuning import, so exact just intonation travels inside the note itself. With <b>JI · velocity-coded</b>, each note is the nearest 12-TET key and its velocity carries the cents offset (64 = 0 cents, 1 step = 1 cent). The <b>JI decoder</b> below puts that offset back. Velocity is then no longer dynamics; use the gate (or the X output of the chaos clock) for amplitude.</p>
+    <p>Patch per track: <code>Sequencer → MIDI to CV</code> (or the track's note input) <code>→ Code [JI decoder] → Code [odd-prime voice]</code> (or any oscillator that takes pitch CV) <code>→ effects</code>. Run the <b>Cents calibration file</b> through it into a tuner first: you should read −50, −25, 0, +25, +50 cents. If not, adjust <i>Span</i> (scale) and <i>Trim</i> (offset); the exact velocity scaling inside Drambo is the one thing I could not verify from the docs.</p>
+    <p class="note">These scripts follow the Code module's documented syntax (one statement per line, <code>param()</code> knobs 0..1, pitch I/O in Hz, <code>#persample</code> feedback). I wrote them against the docs, not on a device; if one won't compile, the error line will tell us exactly what to adjust.</p>
+    <div id="scripts"></div>
+  </div>
+</section>
+
+<!-- ============ GUIDE ============ -->
+<section class="view" id="view-guide">
+  <div class="prose">
+    <h2>The system in one breath</h2>
+    <p>Every pitch is a point <code>(a, b, c)</code> on a lattice: the ratio <code>3<sup>a</sup>·5<sup>b</sup>·7<sup>c</sup></code>, folded into one octave. Each voice is a <b>second-order Markov walker</b> on that graph. A one-dimensional <b>cellular automaton</b> writes the rhythm, one generation per bar, and later voices read <i>older</i> generations (a canon in automaton time). A <b>logistic map</b> iterated once per bar drives structural instability: mutation, leaps, octave scatter and, at its peaks, single-bit drift of the CA rule itself.</p>
+    <h2>Lattice walk</h2>
+    <ul>
+      <li><b>Axis weights 3 / 5 / 7</b>: preference for moving by a fifth (3/2), a major third (5/4), or a septimal step (7/4). Zero removes an axis.</li>
+      <li><b>Gravity</b>: transitions are weighted by <code>exp(−k·ΔH)</code>, where H is Tenney-style harmonic distance from the centre, <code>|a|·log₂3 + |b|·log₂5 + |c|·log₂7</code>. High gravity = consonant orbiting; zero = free diffusion.</li>
+      <li><b>Inertia</b>: second-order memory. Above 0.5 walkers keep moving in the same direction (comma drift, long chains of fifths); below 0.5 they oscillate back and forth.</li>
+      <li><b>Repetition</b>: the weight of staying put. <b>Leap</b>: teleport to a node sampled from the gravity distribution.</li>
+      <li><b>Lattice radius</b>: size of the window (radius 1 = 9 nodes; radius 4 = 63 nodes).</li>
+    </ul>
+    <h2>Rhythm automaton</h2>
+    <ul>
+      <li><b>Rule</b> 0–255 (Wolfram numbering). Tap rule bits to flip them. 30 = chaotic, 90 = Sierpiński, 110 = complex gliders, 184 = traffic flow.</li>
+      <li><b>Density</b>: below 0.5 live cells are thinned; above 0.5 extra onsets are born. Thinning is random per voice, so voices sharing a generation still differ.</li>
+      <li><b>Mutation</b>: random cell flips each generation. <b>Canon delay</b>: how many generations behind each voice reads.</li>
+    </ul>
+    <h2>Instability and form</h2>
+    <ul>
+      <li><b>Logistic r</b>: 3.4–3.57 periodic (repeating form), around 3.57 the edge of chaos, 3.83 a period-3 window, near 4 full chaos. <b>Chaos depth</b> scales how much x modulates mutation, leaps and octave scatter. When x exceeds 0.85 the CA rule may flip one bit, and you'll see "drift" next to the rule.</li>
+      <li><b>Legato</b>: note length as a fraction of the gap to that voice's next onset.</li>
+      <li><b>Harmonic accent</b>: simpler ratios louder, distant ratios quieter.</li>
+    </ul>
+    <h2>Pads (live form)</h2>
+    <p>The Pads view turns the instrument into a launcher. Each of the 16 pads holds a complete state. Launching one changes the system at the next bar boundary and glides to it, while the walkers, automaton and logistic orbit carry on, so sections grow out of each other instead of being spliced. Voice pads mute voices without stopping their walks: when a voice returns, it has moved on. Hold pads are temporary: <b>Breakdown</b> thins to voice 1 with long tones, <b>Surge</b> forces all voices dense, <b>Freeze</b> switches the automaton to identity rule 204 and pins the walkers, so the current bar loops, and <b>Chaos</b> pushes r to 3.99 with loose gravity. Turn on <b>Latch</b> to make them toggles. Your whole run is recorded from Play; export it in Export › Last performance.</p>
+    <h2>Fields &amp; motion</h2>
+    <p><b>Fields</b> are slow mathematical signals sampled once per bar and routed to any parameter through four lanes. The <b>Lorenz attractor</b> (σ = 10, ρ = 28, β = 8/3) is deterministic chaos: its X and Y outputs circle one lobe, then flip to the other at unpredictable moments, so sections change state on their own and never repeat. <b>Fractal 1/f</b> (Voss–McCartney) sums six random layers, each updating half as often as the last, so slow swells carry smaller wanders: the statistical shape of many natural fluctuations. <b>Logistic x</b> is the instability map already in the system.</p>
+    <ul>
+      <li><b>Voice phasing</b> rotates each voice's rhythm by an amount that advances every bar at its own rate (linear 0·1·2·3, coprime primes 0·3·5·7, or golden-ratio steps), so voices drift in and out of alignment.</li>
+      <li><b>Ratchet probability</b> lets a note stutter into 2–4 equal sub-hits inside its gap: microrhythm without new pitches.</li>
+      <li><b>Math hits</b> add a rhythm layer that comes from arithmetic rather than the automaton. <b>Euclidean</b> spreads k onsets as evenly as possible across the bar and rotates one step per bar. <b>Beatty (golden)</b> fires when ⌊(n+1)·α⌋ exceeds ⌊n·α⌋ with α = amount × 0.618, so it never repeats exactly. <b>Logistic gate</b> fires when the chaotic orbit is above a threshold. <b>Lorenz crossing</b> fires when Z climbs through a level. <b>Divisor weight</b> fires on steps whose index has enough divisors. Hits take their pitch from the first walker, one octave up, and their velocity from the gate's accent. <b>Hit phase</b> shifts the pattern (each seed also has its own offset). <b>Hit sound</b> chooses a drum kit (kick, snare, rim, clap, hats, low tom), with each gate type picking its own drums, or the older lattice-pitched version. In MIDI the kit sits on channel 10 with General MIDI drum note numbers (36 kick, 38 snare, 42 closed hat, 46 open hat, 39 clap, 37 rim, 45 low tom). <b>Hit level</b> sets the hits' own volume, separate from the voices: in playback and WAV it scales their gain, and in MIDI they sit on channel 5 with that level on CC11 (expression), since in JI mode velocity carries the cents.</li>
+      <li><b>Spatial orbit</b> moves each voice through the stereo field along a different Lorenz component (preview and WAV; CC10 in MIDI).</li>
+    </ul>
+    <p>Fields use their own random stream, so with all lanes at 0, orbit 0, ratchets 0 and phasing off, every seed renders exactly as it did before.</p>
+    <h2>Repeatability</h2>
+    <p>Everything is driven by one seeded generator. Same seed + same settings = the same piece, bar for bar. That is what "Seeded render" exports. Live tweaks while playing are captured in "Last performance".</p>
+    <h2>iPad notes</h2>
+    <ul>
+      <li>If you hear nothing: tap <b>🔊 Test</b>. The header shows the audio state; it should read <i>running</i>. The page switches iOS into playback mode so the silent switch shouldn't matter, but older iPadOS versions may still obey it, and Focus modes or a connected Bluetooth device can route sound elsewhere.</li>
+      <li>Double-tap any slider label to reset it to its default.</li>
+      <li>Web MIDI does not exist in iPad Safari, so this page can't drive Drambo live. Use MIDI files, or record the WAV and process it in Drambo.</li>
+    </ul>
+  </div>
+</section>
+</main>
+
+<div class="modal" id="pasteModal"><div class="box">
+  <div class="ptitle"><span>Paste preset JSON</span></div>
+  <textarea id="pasteArea" placeholder='{"v":1,...}'></textarea>
+  <div class="row" style="margin-top:10px;justify-content:flex-end"><button id="pasteCancel">Cancel</button><button id="pasteOk" class="on">Load</button></div>
+</div></div>
+<div id="toast"></div>
+
+<script>
+"use strict";
+const DRAMBO_SCRIPTS = [{"title": "1 · JI decoder", "desc": "Place right after the sequencer / MIDI-to-CV on each track. Restores the exact just-intonation pitch from velocity-coded files. Knobs: <i>Span</i> 0.5 = 1 cent per velocity step; <i>Trim</i> 0.5 = no offset (range ±10 cents). Outputs pitch (Hz, converted to Drambo CV at the port) and a clean gate for your envelope. If the pitch output type is rejected on your version, replace the last-but-one line with <code>cvOut = log(outHz / 130.81278265) / (8.0 * log(2.0))</code> and <code>output(cvOut, audio, PitchCV)</code> (raw CV at 0.125/octave).", "code": "#persample\n// LATTICE DRIFT - JI decoder\n// Reads velocity-coded cents from Lattice Drift MIDI files\n// velocity 64 = 0 cents, 1 velocity step = 1 cent (Span at 0.5)\nhz = input(pitch, PitchIn)\nvel = input(velocity, VelIn)\ng = input(gate, GateIn)\nspanK = param(value, Span)\ntrimK = param(value, Trim)\nheld = vel > 0.001 ? vel : held\ncents = (held * 127.0 - 64.0) * (spanK * 2.0) + (trimK - 0.5) * 20.0\noutHz = hz * pow(2.0, cents / 1200.0)\ngOut = g\noutput(outHz, pitch, PitchOut)\noutput(gOut, gate, GateOut)"}, {"title": "2 · Odd-prime voice", "desc": "A small synth voice whose partials sit on 1, 3, 5, 7: the same primes that generate the lattice, so harmony and timbre share one spectrum. <i>Stretch</i> bends the partials inharmonic (0.5 = pure), <i>Tilt</i> darkens, <i>Grit</i> adds a noise grain at the 7th partial plus drive, <i>Release</i> in seconds. Mirrors this page's preview sound.", "code": "// LATTICE DRIFT - odd-prime voice\n// Partials on 1, 3, 5, 7: the generators of the lattice\n// Stretch bends them inharmonic, Tilt sets spectral slope\n// Grit adds a noise grain at the 7th partial and drive\nhz = input(pitch, Pitch)\ng = input(gate, Gate)\nstretch = param(value, Stretch)\ntilt = param(value, Tilt)\ngrit = param(value, Grit)\nrel = param(time, Release)\ns = 1.0 + (stretch - 0.5) * 0.08\nk = 0.3 + tilt * 2.5\np1 = oscSin(hz)\np3 = oscSin(hz * pow(3.0, s))\np5 = oscSin(hz * pow(5.0, s))\np7 = oscSin(hz * pow(7.0, s))\npartials = p1 + p3 * pow(3.0, 0.0 - k) + p5 * pow(5.0, 0.0 - k) + p7 * pow(7.0, 0.0 - k)\nburst = bpf(noise(), clamp(hz * 7.0, 20.0, 18000.0), 0.85) * envD(g, 0.04) * grit * 3.0\nenv = envAR(g, 0.004, rel + 0.02)\ndrive = 1.0 + grit * 3.0\nsig = tanh((partials * 0.3 + burst) * env * drive) * 0.6\noutput(sig, audio, Out)"}, {"title": "3 · Logistic chaos clock", "desc": "A self-contained Drambo modulator: iterates x → r·x·(1−x) once per grid step at the project tempo (Division: 1–8 sixteenths). <i>Gate</i> fires when x exceeds Threshold, <i>X</i> outputs the orbit 0..1. Use it to gate the voice, open filters, or as an independent second layer of instability alongside the imported MIDI. Chaos 0 → r 3.4 (period 2), 1 → r 4.0 (full chaos). Free-running: it isn't reset by transport.", "code": "#persample\n// LATTICE DRIFT - logistic chaos clock\n// x -> r * x * (1 - x), iterated once per grid step\n// Gate fires when x crosses Threshold; X outputs the orbit (0..1)\nchaos = param(value, Chaos)\nthr = param(value, Threshold)\ndivK = param(value, Division)\nlenK = param(value, Length)\nr = 3.4 + chaos * 0.6\nsteps = floor(1.0 + divK * 7.99)\nperiod = (60.0 / tempo) * 0.25 * steps\nph = ph + 1.0 / (period * sampleRate)\nwrap = ph >= 1.0 ? 1.0 : 0.0\nph = ph - wrap\nxp = x < 0.0001 ? 0.371 : x\nx = wrap > 0.5 ? r * xp * (1.0 - xp) : xp\nfire = x > thr ? 1.0 : 0.0\ngateOut = ph < (0.05 + lenK * 0.9) ? fire : 0.0\ncvOut = x\noutput(gateOut, gate, Gate)\noutput(cvOut, audio, X)"}, {"title": "4 · Lorenz attractor modulator", "desc": "Slow evolution and spatial motion for any track. Three smooth chaotic outputs (−1..1 × Depth) that never repeat: <b>X</b> and <b>Y</b> circle one lobe, then flip to the other at unpredictable moments; <b>Z</b> breathes. Try X → a pan control, Y → a filter cutoff, Z → a level or reverb send. <i>Rate</i>: 0 = a lobe flip every few minutes, 1 = fast flutter. <i>Shape</i>: higher ρ = wilder, more frequent flips. Deterministic, so it moves identically in both stereo channels.", "code": "#persample\n// LATTICE DRIFT - Lorenz attractor modulator\n// Three smooth, never-repeating chaotic outputs (-1..1)\n// Rate: speed of the orbit. Shape: rho 24..40 (28 = classic butterfly)\nrateK = param(value, Rate)\nshapeK = param(value, Shape)\ndepthK = param(value, Depth)\nrate = 0.05 + rateK * rateK * 4.0\nrho = 24.0 + shapeK * 16.0\nlx0 = started < 0.5 ? 0.1 : lx\nly0 = started < 0.5 ? 0.0 : ly\nlz0 = started < 0.5 ? 20.0 : lz\nstarted = 1.0\ndt = rate / sampleRate\nlx = lx0 + 10.0 * (ly0 - lx0) * dt\nly = ly0 + (lx0 * (rho - lz0) - ly0) * dt\nlz = lz0 + (lx0 * ly0 - 2.6666667 * lz0) * dt\nxOut = clamp(lx / (rho * 0.72), -1.0, 1.0) * depthK\nyOut = clamp(ly / (rho * 0.96), -1.0, 1.0) * depthK\nzOut = clamp((lz - rho + 3.0) / (rho * 0.9), -1.0, 1.0) * depthK\noutput(xOut, audio, X)\noutput(yOut, audio, Y)\noutput(zOut, audio, Z)"}, {"title": "5 · Fractal 1/f drift", "desc": "Seven random layers, each updating half as often as the one before (Voss–McCartney). Their sum has a 1/f spectrum: slow swells carrying smaller wanders, like many natural fluctuations. <b>Drift</b> is −1..1, <b>Uni</b> 0..1. <i>Rate</i> sets the fastest layer (0.05–20 updates/s); the slowest moves 64× slower. <i>Smooth</i> rounds off the steps. It uses <code>noise()</code>, and the Code module runs each stereo channel separately, so in a stereo audio chain the two channels would wander independently. Use it as a modulation source, or exploit that for stereo shimmer.", "code": "#persample\n// LATTICE DRIFT - 1/f fractal drift (Voss-McCartney)\n// Seven random layers, each updating half as often as the one before;\n// their sum has a 1/f spectrum: slow swells with smaller wanders on top\nrateK = param(value, Rate)\nsmoothK = param(value, Smooth)\ndepthK = param(value, Depth)\nrate = 0.05 + rateK * rateK * 20.0\nph = ph + rate / sampleRate\ntick = ph >= 1.0 ? 1.0 : 0.0\nph = ph - tick\ncount = count + tick\nb1 = tick > 0.5 ? noise() : b1\nu2 = tick * (mod(count, 2.0) < 0.5 ? 1.0 : 0.0)\nb2 = u2 > 0.5 ? noise() : b2\nu3 = tick * (mod(count, 4.0) < 0.5 ? 1.0 : 0.0)\nb3 = u3 > 0.5 ? noise() : b3\nu4 = tick * (mod(count, 8.0) < 0.5 ? 1.0 : 0.0)\nb4 = u4 > 0.5 ? noise() : b4\nu5 = tick * (mod(count, 16.0) < 0.5 ? 1.0 : 0.0)\nb5 = u5 > 0.5 ? noise() : b5\nu6 = tick * (mod(count, 32.0) < 0.5 ? 1.0 : 0.0)\nb6 = u6 > 0.5 ? noise() : b6\nu7 = tick * (mod(count, 64.0) < 0.5 ? 1.0 : 0.0)\nb7 = u7 > 0.5 ? noise() : b7\nraw = clamp((b1 + b2 + b3 + b4 + b5 + b6 + b7) * 0.33, -1.0, 1.0)\ndrift = lpf6(raw, rate * (0.05 + (1.0 - smoothK) * 1.5)) * depthK\nuni = drift * 0.5 + 0.5\noutput(drift, audio, Drift)\noutput(uni, audio, Uni)"}, {"title": "6 · Coprime gate cycles", "desc": "Rhythmic variation. Four gates firing every <b>3, 5, 7 and 11</b> steps of a tempo grid (<i>Division</i>: 32nd, 16th, 8th, quarter). Because the lengths share no factors, the combined pattern only realigns every 1155 steps (about 72 bars of 16ths). Use them to retrigger envelopes, clock sample-and-holds, or gate layers in and out. <i>Rotate</i> shifts the cycle, <i>Probability</i> thins hits, <i>Length</i> sets gate width. Free-running from when the module loads; not reset by transport.", "code": "#persample\n// LATTICE DRIFT - coprime gate cycles\n// Gates every 3, 5, 7 and 11 steps of a tempo grid.\n// Coprime lengths: the combined pattern only repeats after 1155 steps\ndivK = param(value, Division)\nrotK = param(value, Rotate)\nprobK = param(value, Probability)\nlenK = param(value, Length)\nsteps = pow(2.0, floor(divK * 3.99)) * 0.5\nperiod = (60.0 / tempo) * 0.25 * steps\nph = ph + 1.0 / (period * sampleRate)\ntick = ph >= 1.0 ? 1.0 : 0.0\nph = ph - tick\ncount = count + tick\nc = count + floor(rotK * 11.99)\nr3 = tick > 0.5 ? noise() * 0.5 + 0.5 : r3\nr5 = tick > 0.5 ? noise() * 0.5 + 0.5 : r5\nr7 = tick > 0.5 ? noise() * 0.5 + 0.5 : r7\nr11 = tick > 0.5 ? noise() * 0.5 + 0.5 : r11\nopen = ph < (0.05 + lenK * 0.9) ? 1.0 : 0.0\ng3 = open * (mod(c, 3.0) < 0.5 ? 1.0 : 0.0) * (r3 < probK ? 1.0 : 0.0)\ng5 = open * (mod(c, 5.0) < 0.5 ? 1.0 : 0.0) * (r5 < probK ? 1.0 : 0.0)\ng7 = open * (mod(c, 7.0) < 0.5 ? 1.0 : 0.0) * (r7 < probK ? 1.0 : 0.0)\ng11 = open * (mod(c, 11.0) < 0.5 ? 1.0 : 0.0) * (r11 < probK ? 1.0 : 0.0)\noutput(g3, gate, G3)\noutput(g5, gate, G5)\noutput(g7, gate, G7)\noutput(g11, gate, G11)"}, {"title": "7 · Chaotic filter", "desc": "Timbral motion as an insert effect. A logistic-map orbit, stepped at <i>Rate</i> (0.05–16 per second) and smoothed, sweeps a resonant filter between <i>Low</i> and <i>High</i> (Hz knobs), moving in octaves. <i>Chaos</i>: 0 = a repeating 4-step cycle, around 0.7 = edge of chaos, 1 = full chaos. <i>Mode</i>: 0 = band-pass, 1 = low-pass. <i>Res</i> = resonance. Deterministic, so both channels sweep together.", "code": "#persample\n// LATTICE DRIFT - chaotic filter\n// A logistic-map orbit, smoothed, sweeps a resonant filter between Low and High\n// Chaos 0 = r 3.5 (4-step cycle), 1 = r 4.0 (full chaos). Mode: band-pass .. low-pass\ninp = input(audio, In)\nrateK = param(value, Rate)\nchaosK = param(value, Chaos)\nlowF = param(pitch, Low)\nhighF = param(pitch, High)\nresK = param(value, Res)\nmodeK = param(value, Mode)\nrate = 0.05 + rateK * rateK * 16.0\nph = ph + rate / sampleRate\ntick = ph >= 1.0 ? 1.0 : 0.0\nph = ph - tick\nr = 3.5 + chaosK * 0.5\nxp = started < 0.5 ? 0.37 : x\nstarted = 1.0\nx = tick > 0.5 ? clamp(r * xp * (1.0 - xp), 0.001, 0.999) : xp\nxs = lpf6(x, rate * 0.7)\ncut = clamp(lowF * pow(highF / max(lowF, 20.0), clamp(xs, 0.0, 1.0)), 20.0, 18000.0)\nlp = lpf(inp, cut, resK)\nbp = bpf(inp, cut, resK)\noutS = mix(lp, bp, modeK)\noutput(outS, audio, Out)"}];
+
+/* ================= utilities ================= */
+const $ = id => document.getElementById(id);
+const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
+const L3 = Math.log2(3), L5 = Math.log2(5), L7 = Math.log2(7);
+const VCOL = ['#e8b04a', '#5fc7c0', '#d36b8f', '#9aa8ff'];
+function toast(msg, ms) { const t = $('toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(toast._t); toast._t = setTimeout(() => t.classList.remove('show'), ms || 2600); }
+function mulberry32(a) { return function () { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+function hashStr(s) { let h = 2166136261 >>> 0; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619) >>> 0; } return h; }
+function store(k, v) { try { localStorage.setItem(k, v); return true; } catch (e) { return false; } }
+function load(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
+
+/* ================= parameters ================= */
+const PARAMS = [
+  // key, label, min, max, step, default, group, fmt
+  ['w3', 'Fifth axis · 3', 0, 1, 0.01, 0.8, 'Lattice walk'],
+  ['w5', 'Third axis · 5', 0, 1, 0.01, 0.55, 'Lattice walk'],
+  ['w7', 'Septimal axis · 7', 0, 1, 0.01, 0.25, 'Lattice walk'],
+  ['gravity', 'Gravity', 0, 1, 0.01, 0.45, 'Lattice walk'],
+  ['inertia', 'Inertia (− oscillate · + drift)', 0, 1, 0.01, 0.6, 'Lattice walk'],
+  ['repeat', 'Repetition', 0, 1, 0.01, 0.2, 'Lattice walk'],
+  ['leap', 'Leap', 0, 1, 0.01, 0.06, 'Lattice walk'],
+  ['radius', 'Lattice radius', 1, 4, 1, 3, 'Lattice walk', v => v.toFixed(0)],
+  ['density', 'Density', 0, 1, 0.01, 0.45, 'Rhythm automaton'],
+  ['mutation', 'Mutation', 0, 1, 0.01, 0.08, 'Rhythm automaton'],
+  ['canon', 'Canon delay (generations)', 0, 8, 1, 1, 'Rhythm automaton', v => v.toFixed(0)],
+  ['voices', 'Voices', 1, 4, 1, 3, 'Rhythm automaton', v => v.toFixed(0)],
+  ['phasing', 'Voice phasing', 0, 3, 1, 0, 'Rhythm automaton', v => ['off', 'linear 0·1·2·3', 'primes 0·3·5·7', 'golden ratio'][v | 0]],
+  ['ratchet', 'Ratchet probability', 0, 1, 0.01, 0, 'Rhythm automaton'],
+  ['hitMode', 'Hit generator', 0, 4, 1, 0, 'Math hits', v => ['Euclidean', 'Beatty (golden)', 'Logistic gate', 'Lorenz crossing', 'Divisor weight'][v | 0]],
+  ['hitMix', 'Hit amount', 0, 1, 0.01, 0.3, 'Math hits'],
+  ['hitPhase', 'Hit phase', 0, 1, 0.01, 0, 'Math hits'],
+  ['hitLevel', 'Hit level (own volume)', 0, 1, 0.01, 0.8, 'Math hits'],
+  ['hitKit', 'Hit sound', 0, 1, 1, 0, 'Math hits', v => ['drum kit', 'lattice pitch'][v | 0]],
+  ['r', 'Logistic r', 3.4, 4.0, 0.001, 3.7, 'Instability & form', v => v.toFixed(3)],
+  ['chaos', 'Chaos depth', 0, 1, 0.01, 0.5, 'Instability & form'],
+  ['scatter', 'Octave scatter', 0, 1, 0.01, 0.12, 'Instability & form'],
+  ['legato', 'Legato', 0.05, 1.5, 0.01, 0.9, 'Instability & form'],
+  ['accent', 'Harmonic accent', 0, 1, 0.01, 0.5, 'Instability & form'],
+  ['tempo', 'Tempo (BPM)', 20, 200, 1, 66, 'Instability & form', v => v.toFixed(0)],
+  ['root', 'Root (MIDI note)', 24, 72, 1, 50, 'Instability & form', v => noteName(v)],
+  ['fieldSpeed', 'Lorenz speed', 0, 1, 0.01, 0.4, 'Fields & motion'],
+  ['fractRate', 'Fractal rate', 0, 1, 0.01, 0.5, 'Fields & motion', v => ['tick / 8 bars', 'tick / 4 bars', 'tick / 2 bars', 'tick every bar'][Math.min(3, Math.floor(v * 4))]],
+  ['orbit', 'Spatial orbit', 0, 1, 0.01, 0, 'Fields & motion'],
+  ['tone', 'Brightness', 0, 1, 0.01, 0.35, 'Sound (preview only)'],
+  ['stretch', 'Partial stretch', 0, 1, 0.01, 0.5, 'Sound (preview only)'],
+  ['grit', 'Grain / grit', 0, 1, 0.01, 0.15, 'Sound (preview only)'],
+  ['release', 'Release', 0, 1, 0.01, 0.35, 'Sound (preview only)'],
+  ['space', 'Space', 0, 1, 0.01, 0.45, 'Sound (preview only)'],
+  ['volume', 'Volume', 0, 1, 0.01, 0.7, 'Sound (preview only)'],
+];
+const NOT_MUTABLE = new Set(['tempo', 'root', 'volume', 'voices', 'radius', 'hitLevel', 'hitKit']);
+const RULE_CHIPS = [30, 45, 54, 73, 90, 105, 110, 150, 184, 22];
+const STEP_CHOICES = [8, 12, 16, 24, 32];
+function noteName(m) { const n = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B']; m = Math.round(m); return n[m % 12] + (Math.floor(m / 12) - 1) + ' (' + m + ')'; }
+function defaultMods() { return [{ src: 'lx', dst: 'density', depth: 0 }, { src: 'fr', dst: 'w7', depth: 0 }, { src: 'lz', dst: 'tone', depth: 0 }, { src: 'ly', dst: 'gravity', depth: 0 }]; }
+function ensureMods(p) { if (!Array.isArray(p.mods)) p.mods = defaultMods(); while (p.mods.length < 4) p.mods.push({ src: 'none', dst: 'density', depth: 0 }); return p; }
+function defaults() { const p = {}; for (const d of PARAMS) p[d[0]] = d[5]; p.rule = 110; p.steps = 16; p.ca = 0; p.cb = 0; p.cc = 0; p.mods = defaultMods(); return p; }
+let P = defaults();
+let SEED = 'drift-01';
+
+/* ================= lattice maths ================= */
+function bounds(p) { const R = p.radius | 0; return { A: R, B: Math.max(1, R - 1), C: R >= 2 ? 1 : 0 }; }
+function hdist(a, b, c, p) { return Math.abs(a - p.ca) * L3 + Math.abs(b - p.cb) * L5 + Math.abs(c - p.cc) * L7; }
+function centsOf(a, b, c) { const x = 1200 * (a * L3 + b * L5 + c * L7); return ((x % 1200) + 1200) % 1200; }
+function ratioStr(a, b, c) {
+  let n = 1, d = 1;
+  const f = (base, e) => { if (e > 0) n *= Math.pow(base, e); else if (e < 0) d *= Math.pow(base, -e); };
+  f(3, a); f(5, b); f(7, c);
+  while (n / d >= 2) d *= 2;
+  while (n / d < 1) n *= 2;
+  return n + '/' + d;
+}
+function allNodes(p) { const { A, B, C } = bounds(p); const out = []; for (let c = -C; c <= C; c++) for (let b = -B; b <= B; b++) for (let a = -A; a <= A; a++) out.push([a, b, c]); return out; }
+const PROB_LABELS = ['stay', '+3', '−3', '+5', '−5', '+7', '−7', 'leap'];
+const MOVES = [[0, 0, 0], [1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]];
+
+/* ================= fields: modulation sources -> parameters ================= */
+const MOD_SRCS = [['none', '— off'], ['lx', 'Lorenz X'], ['ly', 'Lorenz Y'], ['lz', 'Lorenz Z'], ['fr', 'Fractal 1/f'], ['lg', 'Logistic x']];
+const SRC_COL = { none: '#4a5450', lx: '#e8b04a', ly: '#5fc7c0', lz: '#d36b8f', fr: '#9aa8ff', lg: '#c9cec6' };
+const MOD_DSTS = ['density', 'gravity', 'w3', 'w5', 'w7', 'inertia', 'repeat', 'leap', 'mutation', 'r', 'chaos', 'scatter', 'legato', 'accent', 'ratchet', 'orbit', 'tone', 'stretch', 'grit', 'release', 'hitMix'];
+const PARAM_BY_KEY = {}; for (const d of PARAMS) PARAM_BY_KEY[d[0]] = d;
+function applyMods(p, src) {
+  const mods = p.mods; if (!mods || !mods.length) return p;
+  let o = null;
+  for (const m of mods) {
+    if (!m || m.src === 'none' || !m.depth || src[m.src] == null) continue;
+    const d = PARAM_BY_KEY[m.dst]; if (!d) continue;
+    if (!o) o = Object.assign({}, p);
+    let v = o[m.dst] + m.depth * src[m.src] * (d[3] - d[2]) * 0.5;
+    v = clamp(v, d[2], d[3]); if (d[4] >= 1) v = Math.round(v);
+    o[m.dst] = v;
+  }
+  return o || p;
+}
+// voice phasing: each voice reads its automaton row rotated by an amount that advances every bar at its own rate
+function phaseRot(mode, bar, v, n) {
+  if (!mode || !v) return 0;
+  if (mode === 1) return (bar * v) % n;
+  if (mode === 2) return (bar * [0, 3, 5, 7][v]) % n;
+  return Math.floor(((bar * v * 0.6180339887498949) % 1) * n);
+}
+const BASEPAN = [-0.45, 0.45, 0.1, -0.15];
+
+/* ================= engine ================= */
+const BAR_TICKS = 1920; // PPQ 480, 4/4
+function divCount(x) { let c = 0; for (let d = 1; d <= x; d++) if (x % d === 0) c++; return c; }
+class Engine {
+  constructor(p, seed) {
+    this.rng = mulberry32(hashStr(String(seed)));
+    const R = this.rng;
+    this.x = 0.15 + 0.7 * R();
+    this.rule = p.rule; this.baseRule = p.rule; this.drift = 0;
+    this.steps = p.steps;
+    const row = new Uint8Array(this.steps);
+    for (let i = 0; i < row.length; i++) row[i] = R() < 0.3 ? 1 : 0;
+    if (!row.some(v => v)) row[(R() * row.length) | 0] = 1;
+    this.hist = [row];
+    this.bar = 0; this.tick = 0; this.xs = [];
+    this.walkers = [0, 1, 2, 3].map(v => ({ a: 0, b: 0, c: 0, last: [0, 0, 0], prevMf: null, trail: [], probs: new Array(8).fill(0) }));
+    this.visits = new Map();
+    // fields use a second random stream, so seeds render exactly as before while fields/ratchets are off
+    this.rng2 = mulberry32(hashStr(String(seed) + '#fields'));
+    const R2 = this.rng2;
+    this.L = [R2() * 2 - 1, R2() * 2 - 1, 20 + R2() * 5];
+    this.ltrail = []; this.modHist = [];
+    for (let i = 0; i < 1400; i++) { this.lorenzStep(0.004); if (i >= 400 && i % 2 === 0) this.ltrail.push([this.L[0], this.L[2]]); }
+    this.pink = [0, 0, 0, 0, 0, 0].map(() => R2() * 2 - 1);
+    // math hits: own phase and orbit state, derived by hashing the seed so no existing stream is touched
+    this.seedPh = (hashStr(String(seed) + '#hits') % 10000) / 10000;
+    this.hy = 0.2 + 0.6 * this.seedPh;
+    this.hl = [1, 1, 20 + 5 * this.seedPh]; this.hlZ = this.hl[2];
+  }
+  // arithmetic gates for one bar: returns [{i, acc}] (no random draws)
+  hitGates(p, n) {
+    const out = [], m = clamp(p.hitMix, 0, 1), mode = p.hitMode | 0;
+    const ph = ((((p.hitPhase || 0) + this.seedPh) % 1) + 1) % 1;
+    const shift = Math.floor(ph * n);
+    for (let i = 0; i < n; i++) {
+      const g = this.bar * n + i;
+      if (mode === 0) {
+        // Euclidean: k onsets spread as evenly as possible (Bresenham form of Bjorklund), rotated one step per bar
+        const j = (i + shift + this.bar) % n, k = Math.max(1, Math.round(m * n * 0.5));
+        if (Math.floor((j + 1) * k / n) > Math.floor(j * k / n)) out.push({ i, acc: j === 0 ? 1 : 0.55, drum: j === 0 ? 36 : (j % 4 === 2 ? 38 : 42) });
+      } else if (mode === 1) {
+        // Beatty sequence: floor((g+1)a + ph) > floor(g a + ph); quasi-periodic, density m / phi
+        const al = m * 0.6180339887, t = g * al + ph;
+        if (Math.floor(t + al) > Math.floor(t)) { const a = 0.5 + 0.5 * ((g * 0.6180339887) % 1); out.push({ i, acc: a, drum: a > 0.8 ? 39 : (g % 2 ? 42 : 46) }); }
+      } else if (mode === 2) {
+        // logistic gate: the map (r in its chaotic band) fires when the orbit climbs through a threshold
+        const prev = this.hy, th = 0.95 - 0.7 * m;
+        this.hy = (3.57 + 0.4 * ph) * this.hy * (1 - this.hy);
+        if (prev <= th && this.hy > th) out.push({ i, acc: this.hy, drum: this.hy > 0.7 ? 38 : 37 });
+      } else if (mode === 3) {
+        // Lorenz crossing: a private attractor, fires when Z climbs through a level
+        for (let s = 0; s < 10; s++) { const [x, y, z] = this.hl; this.hl = [x + 10 * (y - x) * 0.005, y + (x * (28 - z) - y) * 0.005, z + (x * y - 8 / 3 * z) * 0.005]; }
+        const th = 28 - 10 * m, z = this.hl[2];
+        if (this.hlZ < th && z >= th) out.push({ i, acc: 0.7, drum: 45 });
+        this.hlZ = z;
+      } else {
+        // divisor weight: steps whose index has at least T divisors (metric hierarchy)
+        const j = (i + shift) % n, d = divCount(j + 1), T = 2 + Math.round(6 * (1 - m));
+        if (d >= T) out.push({ i, acc: d / 8, drum: d >= 5 ? 36 : (d >= 3 ? 38 : 42) });
+      }
+    }
+    return out;
+  }
+  lorenzStep(h) {
+    const [x, y, z] = this.L;
+    this.L = [x + 10 * (y - x) * h, y + (x * (28 - z) - y) * h, z + (x * y - 2.6666667 * z) * h];
+  }
+  fields(p) {
+    const T = 0.01 + p.fieldSpeed * p.fieldSpeed * 0.35, nSub = Math.max(1, Math.ceil(T / 0.004)), h = T / nSub;
+    for (let i = 0; i < nSub; i++) { this.lorenzStep(h); if (i % 2 === 0) this.ltrail.push([this.L[0], this.L[2]]); }
+    if (this.ltrail.length > 1200) this.ltrail.splice(0, this.ltrail.length - 1200);
+    const div = [8, 4, 2, 1][Math.min(3, Math.floor(p.fractRate * 4))];
+    if (this.bar % div === 0) { const c = Math.floor(this.bar / div); for (let k = 0; k < 6; k++) if (c % (1 << k) === 0) this.pink[k] = this.rng2() * 2 - 1; }
+    const fr = clamp(this.pink.reduce((a, v) => a + v, 0) * 0.36, -1, 1);
+    const src = { lx: clamp(this.L[0] / 20, -1, 1), ly: clamp(this.L[1] / 27, -1, 1), lz: clamp((this.L[2] - 25) / 25, -1, 1), fr, lg: this.x * 2 - 1 };
+    this.modHist.push(src); if (this.modHist.length > 128) this.modHist.shift();
+    return src;
+  }
+  resize(n) {
+    const old = this.hist[this.hist.length - 1];
+    const row = new Uint8Array(n);
+    for (let i = 0; i < n; i++) row[i] = old[Math.floor(i * old.length / n)];
+    this.hist = this.hist.map(h => { const r = new Uint8Array(n); for (let i = 0; i < n; i++) r[i] = h[Math.floor(i * h.length / n)]; return r; });
+    this.steps = n;
+  }
+  walk(w, p, inst) {
+    const R = this.rng, { A, B, C } = bounds(p);
+    const k = p.gravity * 2.6;
+    const iv = (p.inertia - 0.5) * 2;
+    const ax = [p.w3, p.w3, p.w5, p.w5, p.w7, p.w7];
+    // clamp walker into bounds (radius may shrink live)
+    w.a = clamp(w.a, -A, A); w.b = clamp(w.b, -B, B); w.c = clamp(w.c, -C, C);
+    const h0 = hdist(w.a, w.b, w.c, p);
+    const wts = new Array(8).fill(0);
+    wts[0] = p.repeat * 1.5;
+    for (let m = 1; m <= 6; m++) {
+      const d = MOVES[m];
+      const na = w.a + d[0], nb = w.b + d[1], nc = w.c + d[2];
+      if (Math.abs(na) > A || Math.abs(nb) > B || Math.abs(nc) > C) continue;
+      let wt = ax[m - 1] * Math.exp(-k * (hdist(na, nb, nc, p) - h0));
+      const same = d[0] === w.last[0] && d[1] === w.last[1] && d[2] === w.last[2];
+      const back = d[0] === -w.last[0] && d[1] === -w.last[1] && d[2] === -w.last[2] && (w.last[0] || w.last[1] || w.last[2]);
+      if (same) wt *= iv > 0 ? 1 + iv * 4 : 1 + iv * 0.9;
+      if (back) wt *= iv > 0 ? 1 - iv * 0.9 : 1 - iv * 4;
+      wts[m] = wt;
+    }
+    wts[7] = p.leap * (0.6 + 2.5 * inst);
+    let sum = wts.reduce((s, v) => s + v, 0);
+    if (sum <= 1e-9) { wts[0] = 1; sum = 1; }
+    for (let i = 0; i < 8; i++) w.probs[i] = wts[i] / sum;
+    let u = R() * sum, choice = 0;
+    for (let i = 0; i < 8; i++) { u -= wts[i]; if (u <= 0) { choice = i; break; } }
+    if (choice === 7) {
+      const nodes = allNodes(p).filter(n => !(n[0] === w.a && n[1] === w.b && n[2] === w.c));
+      const nw = nodes.map(n => Math.exp(-k * hdist(n[0], n[1], n[2], p)) * (n[2] === 0 || p.w7 > 0 ? 1 : 0));
+      let s = nw.reduce((x, y) => x + y, 0), v = R() * s, pick = nodes[0];
+      for (let i = 0; i < nodes.length; i++) { v -= nw[i]; if (v <= 0) { pick = nodes[i]; break; } }
+      w.a = pick[0]; w.b = pick[1]; w.c = pick[2]; w.last = [0, 0, 0];
+    } else {
+      const d = MOVES[choice];
+      w.a += d[0]; w.b += d[1]; w.c += d[2];
+      if (choice !== 0) w.last = d.slice();
+    }
+    return choice;
+  }
+  advanceBar(pIn) {
+    const src = this.fields(pIn);
+    const p = applyMods(pIn, src);
+    const R = this.rng, R2 = this.rng2;
+    // logistic map: macro-structure
+    this.x = p.r * this.x * (1 - this.x);
+    if (!(this.x > 1e-6 && this.x < 1 - 1e-6)) this.x = 0.3 + 0.4 * R();
+    this.xs.push(this.x); if (this.xs.length > 128) this.xs.shift();
+    const inst = p.chaos * this.x;
+    // rule: follow user changes, otherwise allow chaotic bit drift
+    if (p.rule !== this.baseRule) { this.rule = p.rule; this.baseRule = p.rule; this.drift = 0; }
+    const pDrift = p.chaos * Math.max(0, this.x - 0.85) * 3;
+    if (R() < pDrift) { this.rule ^= 1 << ((R() * 8) | 0); this.drift++; }
+    if (p.steps !== this.steps) this.resize(p.steps);
+    // evolve CA
+    const n = this.steps, cur = this.hist[this.hist.length - 1], next = new Uint8Array(n);
+    for (let i = 0; i < n; i++) {
+      const l = cur[(i - 1 + n) % n], c = cur[i], r = cur[(i + 1) % n];
+      next[i] = (this.rule >> ((l << 2) | (c << 1) | r)) & 1;
+    }
+    const mut = p.mutation * (0.4 + 1.2 * inst) * 0.3;
+    for (let i = 0; i < n; i++) if (R() < mut) next[i] ^= 1;
+    if (!next.some(v => v)) next[(R() * n) | 0] = 1;
+    this.hist.push(next); if (this.hist.length > 96) this.hist.shift();
+    // decay visit heat
+    for (const [key, v] of this.visits) { const nv = v * 0.97; if (nv < 0.02) this.visits.delete(key); else this.visits.set(key, nv); }
+    const events = [], rows = [];
+    const stepTicks = BAR_TICKS / n;
+    const orb = p.orbit || 0, SV = [src.lx, -src.ly, src.lz, (src.fr - src.lx) * 0.5];
+    const pans = BASEPAN.map((b, v) => clamp(b * (1 - 0.5 * orb) + orb * 0.85 * SV[v], -1, 1));
+    const snd = { tone: p.tone, stretch: p.stretch, grit: p.grit, release: p.release };
+    const keep = Math.min(1, p.density * 2), add = Math.max(0, p.density * 2 - 1) * 0.35;
+    for (let v = 0; v < p.voices; v++) {
+      const src = Math.max(0, this.hist.length - 1 - v * p.canon);
+      const row = this.hist[src];
+      rows.push(src);
+      const on = [];
+      const rot = phaseRot(p.phasing | 0, this.bar, v, n);
+      for (let i = 0; i < n; i++) { const u = R(); if (row[(i + rot) % n] ? u < keep : u < add) on.push(i); }
+      const w = this.walkers[v];
+      for (let j = 0; j < on.length; j++) {
+        const i = on[j];
+        const gap = on.length === 1 ? n : (j < on.length - 1 ? on[j + 1] - i : on[0] + n - i);
+        const move = this.walk(w, p, inst);
+        const cents = centsOf(w.a, w.b, w.c);
+        const baseOct = [0, -1, 1, -2][v];
+        // voice-leading: choose octave nearest the previous note, then scatter
+        let best = baseOct, bestD = 1e9;
+        for (let o = baseOct - 1; o <= baseOct + 1; o++) {
+          const mf = p.root + 12 * o + cents / 100;
+          const dd = w.prevMf == null ? Math.abs(o - baseOct) * 12 : Math.abs(mf - w.prevMf);
+          if (dd < bestD) { bestD = dd; best = o; }
+        }
+        if (R() < p.scatter * (0.4 + inst)) best = baseOct + (R() < 0.5 ? -1 : 1) * (R() < 0.8 ? 1 : 2);
+        const mf = p.root + 12 * best + cents / 100;
+        w.prevMf = mf;
+        const hn = hdist(w.a, w.b, w.c, { ca: 0, cb: 0, cc: 0 }) / 12;
+        const vel = clamp(Math.round(100 - p.accent * 70 * Math.min(1, hn) + (R() - 0.5) * 18 - v * 4), 20, 127);
+        const key = w.a + ',' + w.b + ',' + w.c;
+        this.visits.set(key, (this.visits.get(key) || 0) + 1);
+        const ev = {
+          bar: this.bar, step: i, off: 0, durSteps: Math.max(0.25, gap * p.legato), voice: v,
+          a: w.a, b: w.b, c: w.c, cents, mf, vel, move, pan: pans[v], snd,
+          tick: this.tick + i * stepTicks, durTicks: Math.max(30, Math.round(gap * p.legato * stepTicks))
+        };
+        events.push(ev);
+        // ratchets: the note stutters into 2-4 equal sub-hits inside its gap (pitch held, velocity decaying)
+        if (p.ratchet > 0 && R2() < p.ratchet) {
+          const m = R2() < 0.55 ? 2 : (R2() < 0.6 ? 3 : 4), span = Math.min(gap, 2), inter = span / m;
+          ev.durSteps = Math.max(0.12, inter * 0.85); ev.durTicks = Math.max(15, Math.round(inter * 0.85 * stepTicks));
+          for (let k = 1; k < m; k++) {
+            const pos = i + k * inter, st = Math.floor(pos); if (st >= n) break;
+            events.push(Object.assign({}, ev, { step: st, off: pos - st, sub: k, vel: Math.max(20, Math.round(ev.vel * Math.pow(0.82, k))), tick: this.tick + Math.round(pos * stepTicks) }));
+          }
+        }
+      }
+    }
+    // math hits: a rhythm layer from arithmetic (not the automaton), pitched by walker 0 one octave up
+    if (p.hitMix > 0.001) {
+      const w0 = this.walkers[0], cents0 = centsOf(w0.a, w0.b, w0.c);
+      const kit = (p.hitKit | 0) === 0;
+      for (const h of this.hitGates(p, n)) {
+        events.push({
+          bar: this.bar, step: h.i, off: 0, durSteps: 0.5, voice: 0, hit: true,
+          drum: kit ? h.drum : null,
+          a: w0.a, b: w0.b, c: w0.c, cents: cents0, mf: kit ? h.drum : p.root + 12 + cents0 / 100,
+          vel: clamp(Math.round(60 + 55 * h.acc), 20, 127), level: p.hitLevel, move: 0, pan: kit ? (DRUM_PAN[h.drum] ?? 0) : pans[0], snd,
+          tick: this.tick + h.i * stepTicks, durTicks: Math.max(30, Math.round(0.5 * stepTicks))
+        });
+      }
+    }
+    // voice mutes are applied after generation so the random stream (and the walkers) stay continuous
+    const mask = p.mask == null ? 15 : p.mask;
+    const kept = events.filter(e => p.soloHits ? !!e.hit : (e.hit || (mask >> e.voice) & 1));
+    const out = { bar: this.bar, steps: n, events: kept, rows, x: this.x, inst, rule: this.rule, tick: this.tick, p, src, pans };
+    this.tick += BAR_TICKS; this.bar++;
+    return out;
+  }
+}
+function renderPiece(p, seed, bars) {
+  const e = new Engine(p, seed), evs = [];
+  for (let i = 0; i < bars; i++) { const b = e.advanceBar(p); for (const x of b.events) evs.push(x); }
+  return { events: evs, engine: e };
+}
+
+/* ================= audio ================= */
+let AC = null, FX = null, NOISE = null;
+function makeNoise(ctx) { const b = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate); const d = b.getChannelData(0); let s = 12345; for (let i = 0; i < d.length; i++) { s = (s * 1103515245 + 12345) & 0x7fffffff; d[i] = s / 0x3fffffff - 1; } return b; }
+function makeIR(ctx, sec) {
+  const len = Math.floor(ctx.sampleRate * sec), b = ctx.createBuffer(2, len, ctx.sampleRate);
+  const rr = mulberry32(777);
+  for (let ch = 0; ch < 2; ch++) { const d = b.getChannelData(ch); for (let i = 0; i < len; i++) { const t = i / len; d[i] = (rr() * 2 - 1) * Math.pow(1 - t, 2.2) * Math.exp(-t * 3); } }
+  return b;
+}
+function makeFX(ctx) {
+  const input = ctx.createGain(), dry = ctx.createGain(), wet = ctx.createGain(), conv = ctx.createConvolver(), comp = ctx.createDynamicsCompressor(), master = ctx.createGain();
+  conv.buffer = makeIR(ctx, 4.5);
+  comp.threshold.value = -16; comp.ratio.value = 3; comp.attack.value = 0.01; comp.release.value = 0.3;
+  input.connect(dry); input.connect(conv); conv.connect(wet);
+  const lim = ctx.createDynamicsCompressor(); lim.threshold.value = -2; lim.knee.value = 0; lim.ratio.value = 20; lim.attack.value = 0.002; lim.release.value = 0.15;
+  dry.connect(comp); wet.connect(comp); comp.connect(master); master.connect(lim); lim.connect(ctx.destination);
+  const panners = [-0.45, 0.45, 0.1, -0.15].map(v => { const pn = ctx.createStereoPanner ? ctx.createStereoPanner() : ctx.createGain(); if (pn.pan) pn.pan.value = v; pn.connect(input); return pn; });
+  const fx = { input, panners, set(p) { dry.gain.value = 1 - p.space * 0.55; wet.gain.value = p.space * 0.9; master.gain.value = p.volume * 3.2; } };
+  fx.set(P);
+  return fx;
+}
+// 808-style drum kit: GM note numbers, each rendered from oscillators and noise bursts
+const DRUM_PAN = { 36: 0, 38: 0.05, 37: -0.2, 39: -0.1, 42: 0.35, 46: 0.35, 45: -0.35 };
+function drumVoice(ctx, fx, noise, note, t, level, pan) {
+  const bus = ctx.createGain(); bus.gain.value = level;
+  if (ctx.createStereoPanner) { const sp = ctx.createStereoPanner(); sp.pan.value = pan || 0; bus.connect(sp); sp.connect(fx.input); }
+  else bus.connect(fx.input);
+  const tone = (f0, f1, dec, pk) => {
+    const o = ctx.createOscillator(), g = ctx.createGain();
+    o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(Math.max(1, f1), t + dec);
+    g.gain.setValueAtTime(pk, t); g.gain.setTargetAtTime(0, t, dec / 4);
+    o.connect(g); g.connect(bus); o.start(t); o.stop(t + dec * 3 + 0.05);
+  };
+  const nz = (t0, type, f, q, dec, pk) => {
+    const s = ctx.createBufferSource(), fl = ctx.createBiquadFilter(), g = ctx.createGain();
+    s.buffer = noise; fl.type = type; fl.frequency.value = f; fl.Q.value = q;
+    g.gain.setValueAtTime(pk, t0); g.gain.setTargetAtTime(0, t0, dec / 4);
+    s.connect(fl); fl.connect(g); g.connect(bus); s.start(t0, 0.1, dec * 4 + 0.05);
+  };
+  // 808-style hat: six detuned square oscillators through a high-pass, the classic metallic shimmer
+  const hat = (dec, pk) => {
+    const g = ctx.createGain(), hp = ctx.createBiquadFilter();
+    hp.type = 'highpass'; hp.frequency.value = 7000;
+    g.gain.setValueAtTime(pk, t); g.gain.setTargetAtTime(0, t, dec / 4);
+    hp.connect(g); g.connect(bus);
+    for (const f of [205, 305, 370, 522, 540, 800]) {
+      const o = ctx.createOscillator(), og = ctx.createGain();
+      o.type = 'square'; o.frequency.value = f; og.gain.value = 0.15;
+      o.connect(og); og.connect(hp); o.start(t); o.stop(t + dec * 3 + 0.05);
+    }
+  };
+  switch (note) {
+    case 36: tone(170, 45, 0.5, 1.0); nz(t, 'highpass', 2500, 0.7, 0.006, 0.15); break;     // 808 kick: long pitch-dropping sine
+    case 38: tone(190, 160, 0.1, 0.5); tone(330, 300, 0.07, 0.25); nz(t, 'highpass', 1200, 0.5, 0.2, 0.6); break; // 808 snare
+    case 37: tone(1700, 1600, 0.02, 0.6); nz(t, 'highpass', 2000, 0.5, 0.01, 0.3); break;   // rim
+    case 39: for (const k of [0, 0.01, 0.02]) nz(t + k, 'bandpass', 1200, 1.2, 0.01, 2.2); nz(t + 0.03, 'bandpass', 1200, 1.2, 0.18, 1.4); break; // clap
+    case 42: hat(0.05, 1.0); break;                                                         // closed hat
+    case 46: hat(0.35, 1.0); break;                                                         // open hat
+    case 45: tone(160, 80, 0.3, 0.9); break;                                                // low tom with sweep
+    default: hat(0.05, 0.5);
+  }
+}
+function playNote(ctx, fx, noise, ev, t, dur, p) {
+  if (ev.drum) { drumVoice(ctx, fx, noise, ev.drum, t, 0.3 * (ev.vel / 127) * (ev.level == null ? 1 : ev.level), ev.pan || 0); return; }
+  if (ev.snd) p = Object.assign({}, p, ev.snd);
+  const vpan = fx.panners[ev.voice];
+  if (ev.pan != null && vpan && vpan.pan) vpan.pan.setTargetAtTime(ev.pan, t, 0.35);
+  const f = 440 * Math.pow(2, (ev.mf - 69) / 12);
+  const amp = (ev.vel / 127) * 0.16 * (ev.hit ? (ev.level == null ? 1 : ev.level) : 1);
+  const k = 2.7 - p.tone * 2.3;
+  const s = 1 + (p.stretch - 0.5) * 0.08;
+  const rel = 0.06 + p.release * 2.5;
+  const g = ctx.createGain();
+  g.gain.setValueAtTime(0, t);
+  g.gain.linearRampToValueAtTime(amp, t + 0.006);
+  g.gain.setTargetAtTime(amp * 0.6, t + 0.006, 0.12);
+  g.gain.setValueAtTime(amp * 0.6 + amp * 0.4 * Math.exp(-Math.max(0, dur - 0.006) / 0.12), t + dur);
+  g.gain.setTargetAtTime(0, t + dur, rel / 4);
+  g.connect(fx.panners[ev.voice] || fx.input);
+  const end = t + dur + rel * 1.5 + 0.05;
+  for (const n of [1, 3, 5, 7]) {
+    const fn = f * Math.pow(n, s);
+    if (fn > 15000) continue;
+    const o = ctx.createOscillator(), og = ctx.createGain();
+    o.frequency.value = fn; og.gain.value = Math.pow(n, -k);
+    o.connect(og); og.connect(g); o.start(t); o.stop(end);
+  }
+  if (p.grit > 0.01) {
+    const src = ctx.createBufferSource(); src.buffer = noise; src.loop = true;
+    const bp = ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = clamp(f * 7, 40, 16000); bp.Q.value = 9;
+    const ng = ctx.createGain(); ng.gain.setValueAtTime(p.grit * amp * 9, t); ng.gain.exponentialRampToValueAtTime(0.0001, t + 0.05);
+    src.connect(bp); bp.connect(ng); ng.connect(fx.panners[ev.voice] || fx.input);
+    src.start(t, Math.random() * 0.9); src.stop(t + 0.07);
+  }
+}
+// iOS: Web Audio follows the ringer/silent switch unless the page's audio session is "playback".
+// Two routes: navigator.audioSession (Safari 16.4+) and a looping silent <audio> element started from a tap.
+let unlockEl = null;
+function silentWavURI() {
+  const n = 4410, b = new Uint8Array(44 + n * 2), dv = new DataView(b.buffer);
+  const ws = (o, t) => { for (let i = 0; i < t.length; i++) b[o + i] = t.charCodeAt(i); };
+  ws(0, 'RIFF'); dv.setUint32(4, 36 + n * 2, true); ws(8, 'WAVE'); ws(12, 'fmt '); dv.setUint32(16, 16, true); dv.setUint16(20, 1, true); dv.setUint16(22, 1, true);
+  dv.setUint32(24, 44100, true); dv.setUint32(28, 88200, true); dv.setUint16(32, 2, true); dv.setUint16(34, 16, true); ws(36, 'data'); dv.setUint32(40, n * 2, true);
+  let bin = ''; for (let i = 0; i < b.length; i++) bin += String.fromCharCode(b[i]);
+  return 'data:audio/wav;base64,' + btoa(bin);
+}
+function unlockIOS() {
+  try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e) { }
+  try {
+    if (!unlockEl) { unlockEl = document.createElement('audio'); unlockEl.setAttribute('playsinline', ''); unlockEl.setAttribute('x-webkit-airplay', 'deny'); unlockEl.loop = true; unlockEl.preload = 'auto'; unlockEl.src = silentWavURI(); }
+    const pr = unlockEl.play(); if (pr && pr.catch) pr.catch(() => { });
+  } catch (e) { }
+}
+function ensureAudio() {
+  unlockIOS();
+  if (!AC) {
+    const C = window.AudioContext || window.webkitAudioContext;
+    try { AC = new C({ latencyHint: 'playback' }); } catch (e) { AC = new C(); }
+    FX = makeFX(AC); NOISE = makeNoise(AC);
+    AC.onstatechange = showAudioState;
+  }
+  // a one-sample buffer played inside the tap: the classic WebKit unlock
+  try { const bs = AC.createBufferSource(); bs.buffer = AC.createBuffer(1, 1, AC.sampleRate); bs.connect(AC.destination); bs.start(0); } catch (e) { }
+  if (AC.state !== 'running') { const pr = AC.resume(); if (pr && pr.then) pr.then(showAudioState, showAudioState); }
+  showAudioState();
+}
+function showAudioState() {
+  const el = $('audioState'); if (!el) return;
+  const st = AC ? AC.state : 'off';
+  el.textContent = 'audio: ' + st;
+  el.style.color = st === 'running' ? '#5fc7c0' : '#ff7a59';
+}
+function testTone() {
+  ensureAudio();
+  const t = AC.currentTime + 0.05;
+  [0, 0.25, 0.5].forEach((dt, i) => playNote(AC, FX, NOISE, { mf: P.root + 12 + [0, 7.02, 3.86][i], vel: 110, voice: i }, t + dt, 0.6, P));
+  setTimeout(() => { if (AC.state !== 'running') toast('Audio is ' + AC.state + '. Tap Test again; if it stays suspended, open the page in Safari.', 5000); else toast('Test tone sent. Nothing audible? Check volume, Bluetooth output, and the silent switch / Focus mode.', 4500); }, 400);
+}
+
+/* ================= live player ================= */
+let engine = new Engine(P, SEED);
+let lastBar = engine.advanceBar(P);
+let playing = false, timer = null, nextTime = 0, stepIdx = 0, perfLog = [], vizQ = [], rollEvents = [];
+let curStep = -1, playStartTick = 0;
+function stepDur(steps) { return (60 / P.tempo) * 4 / steps; }
+function startPlay() {
+  ensureAudio();
+  engine = new Engine(P, SEED);
+  perfLog = []; rollEvents = []; vizQ = [];
+  LIVE.glide = null; LIVE.lastEff = null; LIVE.queue = null;
+  lastBar = engine.advanceBar(effParams(0));
+  stepIdx = 0; nextTime = -1;
+  playing = true; for (const id of ['bPlay', 'bPlay2']) { $(id).classList.add('on'); $(id).textContent = '■ Stop'; }
+  timer = setInterval(schedule, 25);
+  schedule();
+}
+function stopPlay() {
+  playing = false; modLabelBar = -1; setTimeout(() => { for (const k in ctlEls) ctlEls[k].show(); }, 0); LIVE.queue = null; EFF = P; renderPads(); $('padStatus').textContent = 'stopped'; clearInterval(timer); timer = null; curStep = -1;
+  for (const id of ['bPlay', 'bPlay2']) { $(id).classList.remove('on'); $(id).textContent = '▶ Play'; }
+  dirty = true;
+}
+function schedule() {
+  if (!playing) return;
+  if (AC.state !== 'running') { AC.resume(); return; } // don't build up a backlog while suspended
+  if (nextTime < 0 || nextTime < AC.currentTime - 0.5) nextTime = AC.currentTime + 0.1; // (re)anchor the clock
+  while (nextTime < AC.currentTime + 0.15) {
+    const bd = lastBar, sd = stepDur(bd.steps);
+    const evs = bd.events.filter(e => e.step === stepIdx);
+    for (const e of evs) {
+      const tt = nextTime + (e.off || 0) * sd;
+      playNote(AC, FX, NOISE, e, tt, e.durSteps * sd, bd.p || P);
+      perfLog.push(Object.assign({}, e, { perfTempo: P.tempo }));
+      rollEvents.push({ t: tt, d: e.durSteps * sd, mf: e.mf, v: e.voice, vel: e.vel });
+    }
+    if (perfLog.length > 40000) perfLog.splice(0, 10000);
+    vizQ.push({ time: nextTime, step: stepIdx, bar: bd, evs });
+    stepIdx++; nextTime += sd;
+    if (stepIdx >= bd.steps) { lastBar = engine.advanceBar(effParams(engine.bar)); stepIdx = 0; }
+  }
+}
+
+
+/* ================= pads: live conductor ================= */
+const PADS = new Array(16).fill(null);
+const FIXED_KEYS = ['tempo', 'root', 'volume', 'steps'];
+const CURVES = { lin: t => t, in: t => Math.pow(t, 2.2), out: t => 1 - Math.pow(1 - t, 2.2), s: t => t * t * (3 - 2 * t) };
+const LAUNCH = { mode: 'launch', quant: 1, glide: 4, curve: 's', latch: false };
+const LIVE = { mutes: [0, 0, 0, 0], soloHits: 0, hold: { breakdown: 0, surge: 0, freeze: 0, chaos: 0 }, queue: null, glide: null, lastEff: null, playing: -1 };
+let EFF = P;
+function cloneP(x) { return JSON.parse(JSON.stringify(x)); }
+function mixStates(a, b, t) {
+  const o = Object.assign({}, b);
+  for (const d of PARAMS) { const k = d[0]; if (FIXED_KEYS.includes(k)) continue; let v = a[k] + (b[k] - a[k]) * t; if (d[4] >= 1) v = Math.round(v); o[k] = v; }
+  o.rule = t >= 0.5 ? b.rule : a.rule;
+  if (t < 0.5) { o.ca = a.ca; o.cb = a.cb; o.cc = a.cc; }
+  return o;
+}
+function loadState(st) {
+  const keep = {}; for (const k of FIXED_KEYS) keep[k] = P[k];
+  P = Object.assign(defaults(), cloneP(st), keep);
+  syncUI(); saveSession();
+}
+// called once per bar, just before that bar is scheduled
+function effParams(bar) {
+  if (LIVE.queue !== null && bar % LAUNCH.quant === 0) {
+    const st = PADS[LIVE.queue];
+    if (st) {
+      const from = LIVE.lastEff ? Object.assign({}, LIVE.lastEff) : Object.assign({}, P);
+      loadState(st);
+      LIVE.glide = LAUNCH.glide > 0 ? { from, start: bar, len: LAUNCH.glide, curve: LAUNCH.curve } : null;
+      LIVE.playing = LIVE.queue;
+    }
+    LIVE.queue = null; renderPads();
+  }
+  let o;
+  if (LIVE.glide) {
+    const g = LIVE.glide, t = (bar - g.start + 1) / g.len;
+    if (t >= 1) { LIVE.glide = null; o = Object.assign({}, P); }
+    else o = mixStates(g.from, P, CURVES[g.curve](clamp(t, 0, 1)));
+  } else o = Object.assign({}, P);
+  LIVE.lastEff = Object.assign({}, o);
+  // performance overrides (not stored in states)
+  const H = LIVE.hold;
+  let mask = 15; LIVE.mutes.forEach((m, v) => { if (m) mask &= ~(1 << v); });
+  if (H.breakdown) { o.hitMix *= 0.4; o.density *= 0.3; o.legato = Math.min(1.5, o.legato * 1.6); o.scatter *= 0.3; o.space = Math.min(1, o.space + 0.25); o.tone *= 0.7; mask &= 1; }
+  if (H.surge) { o.hitMix = Math.min(1, o.hitMix + 0.2); o.density = Math.max(o.density, 0.92); o.voices = 4; o.mutation = Math.min(1, o.mutation + 0.2); o.scatter = Math.min(1, o.scatter + 0.25); o.tone = Math.min(1, o.tone + 0.25); o.grit = Math.min(1, o.grit + 0.2); mask = 15; }
+  if (H.freeze) { o.hitMix = 0; o.rule = 204; o.mutation = 0; o.density = 0.5; o.w3 = 0; o.w5 = 0; o.w7 = 0; o.leap = 0; o.repeat = 1; o.scatter = 0; o.chaos = 0; o.canon = 0; o.ratchet = 0; o.phasing = 0; o.mods = (o.mods || []).filter(m => ['tone', 'stretch', 'grit', 'release', 'orbit'].includes(m.dst)); }
+  if (H.chaos) { o.r = 3.99; o.chaos = 1; o.leap = Math.min(1, o.leap + 0.3); o.mutation = Math.min(1, o.mutation + 0.15); o.gravity *= 0.4; }
+  o.mask = mask;
+  o.soloHits = LIVE.soloHits ? 1 : 0;
+  return o;
+}
+
+/* ---- pad UI ---- */
+const MOMENTARY = [['breakdown', 'Breakdown', 'thin · voice 1 only'], ['surge', 'Surge', 'all voices · dense'], ['freeze', 'Freeze', 'loop this bar'], ['chaos', 'Chaos', 'r → 3.99 · leaps']];
+function padColor(st) {
+  const harm = clamp((st.w7 + (1 - st.gravity)) / 2, 0, 1), inten = clamp(st.density, 0, 1);
+  const hue = 38 + harm * 290;
+  return `hsl(${hue.toFixed(0)},${(45 + 25 * inten).toFixed(0)}%,${(14 + inten * 26).toFixed(0)}%)`;
+}
+function buildPads() {
+  const g = $('padGrid'); g.innerHTML = '';
+  // display order: row 0 at top = highest intensity; pad index = row-from-bottom*4 + col
+  for (let row = 3; row >= 0; row--) for (let col = 0; col < 4; col++) {
+    const i = row * 4 + col, b = document.createElement('div'); b.className = 'pad'; b.dataset.i = i;
+    b.addEventListener('pointerdown', ev => { ev.preventDefault(); ensureAudio(); padPress(i); });
+    g.appendChild(b);
+  }
+  const vp = $('vPads'); vp.innerHTML = '';
+  for (let v = 0; v < 4; v++) {
+    const b = document.createElement('button'); b.className = 'vpad'; b.textContent = v + 1; b.dataset.v = v;
+    b.addEventListener('pointerdown', ev => { ev.preventDefault(); LIVE.mutes[v] ^= 1; renderPads(); });
+    vp.appendChild(b);
+  }
+  // hits solo: silences the four voices and plays only the math hits (the voices keep running underneath)
+  const hb = document.createElement('button'); hb.className = 'vpad hitsolo'; hb.textContent = 'Hits solo'; hb.dataset.h = '1';
+  hb.addEventListener('pointerdown', ev => { ev.preventDefault(); if (!P.hitMix && !LIVE.soloHits) toast('Raise Hit amount to hear the hits', 2400); LIVE.soloHits ^= 1; renderPads(); });
+  vp.appendChild(hb);
+  const mp = $('mPads'); mp.innerHTML = '';
+  for (const [k, lab, sub] of MOMENTARY) {
+    const b = document.createElement('button'); b.className = 'mpad'; b.dataset.k = k; b.innerHTML = `${lab}<small>${sub}</small>`;
+    const on = ev => { ev.preventDefault(); ensureAudio(); if (LAUNCH.latch) LIVE.hold[k] ^= 1; else { LIVE.hold[k] = 1; try { b.setPointerCapture(ev.pointerId); } catch (e) { } } renderPads(); };
+    const off = () => { if (!LAUNCH.latch) { LIVE.hold[k] = 0; renderPads(); } };
+    b.addEventListener('pointerdown', on); b.addEventListener('pointerup', off); b.addEventListener('pointercancel', off);
+    b.addEventListener('contextmenu', e => e.preventDefault());
+    mp.appendChild(b);
+  }
+  $('bLatch').onclick = () => { LAUNCH.latch = !LAUNCH.latch; $('bLatch').textContent = LAUNCH.latch ? 'Latch on' : 'Latch off'; $('bLatch').classList.toggle('on', LAUNCH.latch); if (!LAUNCH.latch) { for (const k in LIVE.hold) LIVE.hold[k] = 0; renderPads(); } };
+  segBindL('padMode', 'mode'); segBindL('quantSeg', 'quant', true); segBindL('glideSeg', 'glide', true); segBindL('curveSeg', 'curve');
+  let mapArm = 0;
+  $('bMap').onclick = () => {
+    if (PADS.some(x => x) && Date.now() - mapArm > 3000) { mapArm = Date.now(); toast('Tap Map again to overwrite all 16 pads', 2800); return; }
+    mapPads(); mapArm = 0; toast('Pads mapped from current state', 1500);
+  };
+  $('bPlay2').onclick = () => playing ? stopPlay() : startPlay();
+  renderPads();
+}
+function segBindL(id, key, num) {
+  $(id).querySelectorAll('button').forEach(b => b.onclick = () => { LAUNCH[key] = num ? +b.dataset.v : b.dataset.v; $(id).querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); });
+}
+function padPress(i) {
+  const m = LAUNCH.mode;
+  if (m === 'capture') { PADS[i] = cloneP(P); LIVE.playing = i; toast('Captured into pad ' + (i + 1), 1000); saveSession(); }
+  else if (m === 'clear') { PADS[i] = null; if (LIVE.playing === i) LIVE.playing = -1; saveSession(); }
+  else {
+    if (!PADS[i]) { toast('Empty pad: use Capture or Map', 1200); return; }
+    if (playing) { LIVE.queue = i; }
+    else { loadState(PADS[i]); LIVE.playing = i; refreshIdle(); }
+  }
+  renderPads();
+}
+function lerp(a, b, t) { return a + (b - a) * t; }
+function mapPads() {
+  const base = cloneP(P);
+  for (let row = 0; row < 4; row++) for (let col = 0; col < 4; col++) {
+    const e = row / 3, h = col / 3, st = cloneP(base);
+    st.density = +lerp(0.15, 0.95, e).toFixed(2); st.mutation = +lerp(0.02, 0.3, e).toFixed(2);
+    st.r = +lerp(3.5, 3.98, e).toFixed(3); st.chaos = +lerp(0.2, 0.9, e).toFixed(2);
+    st.voices = Math.round(lerp(2, 4, e)); st.legato = +lerp(1.3, 0.6, e).toFixed(2);
+    st.scatter = +lerp(0.02, 0.4, e).toFixed(2); st.tone = +lerp(0.25, 0.7, e).toFixed(2); st.grit = +lerp(0.05, 0.5, e).toFixed(2);
+    st.gravity = +lerp(0.8, 0.15, h).toFixed(2); st.w7 = +lerp(0, 0.8, h).toFixed(2); st.w5 = +lerp(0.4, 0.75, h).toFixed(2);
+    st.leap = +lerp(0.02, 0.25, h).toFixed(2); st.inertia = +lerp(0.45, 0.8, h).toFixed(2);
+    PADS[row * 4 + col] = st;
+  }
+  saveSession(); renderPads();
+}
+function renderPads() {
+  document.querySelectorAll('#padGrid .pad').forEach(b => {
+    const i = +b.dataset.i, st = PADS[i];
+    b.className = 'pad' + (st ? ' filled' : '') + (LIVE.playing === i ? ' playing' : '') + (LIVE.queue === i ? ' queued' : '');
+    b.style.background = st ? padColor(st) : '';
+    b.innerHTML = st ? `<span class="num">${i + 1}</span><span>ρ ${(+st.density).toFixed(2)} · r ${(+st.r).toFixed(2)}<br>rule ${st.rule} · ${st.voices}v</span><span class="bar" style="width:${(st.density * 100).toFixed(0)}%"></span>` : `<span class="num" style="color:#4a5450">${i + 1}</span><span>empty</span>`;
+  });
+  document.querySelectorAll('#vPads .vpad[data-v]').forEach(b => { const v = +b.dataset.v; b.classList.toggle('muted', !!LIVE.mutes[v] || !!LIVE.soloHits); b.style.background = VCOL[v]; b.style.color = '#111'; });
+  const hbn = document.querySelector('#vPads .vpad[data-h]');
+  if (hbn) { hbn.classList.toggle('on', !!LIVE.soloHits); hbn.style.background = LIVE.soloHits ? '#e8b04a' : ''; hbn.style.color = LIVE.soloHits ? '#111' : '#e8b04a'; }
+  document.querySelectorAll('#mPads .mpad').forEach(b => b.classList.toggle('held', !!LIVE.hold[b.dataset.k]));
+}
+function padStatusText() {
+  if (!playing) return 'stopped';
+  const parts = [];
+  if (LIVE.playing >= 0) parts.push('pad ' + (LIVE.playing + 1));
+  if (LIVE.glide) parts.push('glide ' + Math.min(LIVE.glide.len, engine.bar - LIVE.glide.start) + '/' + LIVE.glide.len);
+  if (LIVE.queue !== null) parts.push('→ pad ' + (LIVE.queue + 1));
+  return parts.join(' · ') || 'playing';
+}
+
+
+/* ================= fields UI ================= */
+function buildFields() {
+  const host = $('lanes'); host.innerHTML = '';
+  for (let i = 0; i < 4; i++) {
+    const d = document.createElement('div'); d.className = 'lane'; d.dataset.i = i;
+    d.innerHTML = `<div class="lab"><span><i class="dot"></i>Lane ${i + 1}</span><span class="lv"></span></div>
+      <div class="row" style="flex-wrap:nowrap;gap:6px"><select class="ls"></select><span style="color:var(--dim)">→</span><select class="ld"></select></div>
+      <input type="range" class="lr" min="-1" max="1" step="0.01">`;
+    const ls = d.querySelector('.ls'), ld = d.querySelector('.ld'), lr = d.querySelector('.lr');
+    ls.innerHTML = MOD_SRCS.map(([k, n]) => `<option value="${k}">${n}</option>`).join('');
+    ld.innerHTML = MOD_DSTS.map(k => `<option value="${k}">${PARAM_BY_KEY[k][1]}</option>`).join('');
+    ls.onchange = () => { ensureMods(P).mods[i].src = ls.value; syncFields(); onParam('mods'); };
+    ld.onchange = () => { ensureMods(P).mods[i].dst = ld.value; syncFields(); onParam('mods'); };
+    lr.oninput = () => { ensureMods(P).mods[i].depth = parseFloat(lr.value); syncFields(); onParam('mods'); };
+    let lastTap = 0;
+    d.querySelector('.lab').addEventListener('click', () => { const t = Date.now(); if (t - lastTap < 350) { P.mods[i].depth = 0; syncFields(); onParam('mods'); } lastTap = t; });
+    host.appendChild(d);
+  }
+  $('bSuggest').onclick = () => {
+    P.mods = [{ src: 'lx', dst: 'density', depth: 0.45 }, { src: 'fr', dst: 'w7', depth: 0.6 }, { src: 'lz', dst: 'tone', depth: 0.6 }, { src: 'ly', dst: 'gravity', depth: -0.4 }];
+    P.orbit = Math.max(P.orbit, 0.6); P.ratchet = Math.max(P.ratchet, 0.06); if (!P.phasing) P.phasing = 2;
+    syncUI(); onParam('mods'); toast('Lorenz → density, fractal → septimal, Z → brightness, Y → gravity; orbit, ratchets and prime phasing on', 3600);
+  };
+  $('bRandFields').onclick = () => {
+    const srcs = MOD_SRCS.slice(1).map(x => x[0]);
+    P.mods = [0, 1, 2, 3].map(() => ({ src: srcs[(Math.random() * srcs.length) | 0], dst: MOD_DSTS[(Math.random() * MOD_DSTS.length) | 0], depth: +((Math.random() * 2 - 1) * 0.7).toFixed(2) }));
+    syncUI(); onParam('mods');
+  };
+  $('bZeroFields').onclick = () => { ensureMods(P).mods.forEach(m => m.depth = 0); syncUI(); onParam('mods'); };
+}
+function syncFields() {
+  ensureMods(P);
+  document.querySelectorAll('#lanes .lane').forEach(d => {
+    const i = +d.dataset.i, m = P.mods[i];
+    d.querySelector('.ls').value = m.src; d.querySelector('.ld').value = m.dst; d.querySelector('.lr').value = m.depth;
+    d.querySelector('.lv').textContent = (m.depth >= 0 ? '+' : '') + (+m.depth).toFixed(2);
+    d.querySelector('.dot').style.background = SRC_COL[m.src];
+    d.style.opacity = m.src === 'none' || !m.depth ? 0.6 : 1;
+  });
+  const act = P.mods.filter(m => m.src !== 'none' && m.depth);
+  $('fieldLab').textContent = act.length ? act.length + ' lane' + (act.length > 1 ? 's' : '') + ' active' : 'all lanes at depth 0';
+}
+function drawFields() {
+  const c = $('cFields'), { g, w, h } = fitCanvas(c);
+  g.clearRect(0, 0, w, h);
+  const lw = Math.min(w * 0.48, h * 1.1), lh = h;
+  // Lorenz attractor, x-z projection
+  const tr = engine.ltrail, n = tr.length;
+  const X = x => lw / 2 + x / 24 * (lw / 2 - 8), Y = z => lh - 8 - z / 52 * (lh - 16);
+  g.fillStyle = '#7f8a86'; g.font = '11px ui-monospace, Menlo, monospace'; g.textAlign = 'left'; g.fillText('Lorenz attractor (x, z)', 6, 14);
+  for (let i = 1; i < n; i++) {
+    g.strokeStyle = `rgba(232,176,74,${0.06 + 0.7 * (i / n) * (i / n)})`; g.lineWidth = 1.2;
+    g.beginPath(); g.moveTo(X(tr[i - 1][0]), Y(tr[i - 1][1])); g.lineTo(X(tr[i][0]), Y(tr[i][1])); g.stroke();
+  }
+  if (n) { g.fillStyle = '#fff'; g.beginPath(); g.arc(X(tr[n - 1][0]), Y(tr[n - 1][1]), 4, 0, 7); g.fill(); }
+  // source traces
+  const x0 = lw + 14, tw = w - x0 - 4, hist = engine.modHist.slice(-64), keys = ['lx', 'ly', 'lz', 'fr', 'lg'];
+  const used = new Set((P.mods || []).filter(m => m.src !== 'none' && m.depth).map(m => m.src));
+  const rowH = (h - 10) / keys.length;
+  keys.forEach((k, r) => {
+    const y0 = 6 + r * rowH, mid = y0 + rowH / 2;
+    g.fillStyle = '#1b1f22'; g.fillRect(x0, y0, tw, rowH - 4);
+    g.strokeStyle = '#2a3034'; g.beginPath(); g.moveTo(x0, mid); g.lineTo(x0 + tw, mid); g.stroke();
+    g.strokeStyle = SRC_COL[k]; g.globalAlpha = used.has(k) ? 1 : 0.4; g.lineWidth = used.has(k) ? 2 : 1.2; g.beginPath();
+    hist.forEach((s, i) => { const px = x0 + i / 63 * tw, py = mid - s[k] * (rowH / 2 - 4); if (i) g.lineTo(px, py); else g.moveTo(px, py); });
+    g.stroke(); g.globalAlpha = 1;
+    g.fillStyle = used.has(k) ? SRC_COL[k] : '#7f8a86'; g.font = '11px ui-monospace, Menlo, monospace'; g.fillText(MOD_SRCS.find(m => m[0] === k)[1], x0 + 5, y0 + 13);
+  });
+}
+// show modulated values next to the base value on sliders that lanes are moving
+let modLabelBar = -1;
+function updateModLabels(bd) {
+  if (!bd || bd.bar === modLabelBar) return; modLabelBar = bd.bar;
+  const targets = new Set((P.mods || []).filter(m => m.src !== 'none' && m.depth).map(m => m.dst));
+  for (const k of MOD_DSTS) if (ctlEls[k]) ctlEls[k].show(targets.has(k) && playing ? bd.p[k] : null);
+}
+
+/* ================= canvases ================= */
+function fitCanvas(c) {
+  const dpr = Math.min(2, window.devicePixelRatio || 1), r = c.getBoundingClientRect();
+  const w = Math.max(10, Math.round(r.width * dpr)), h = Math.max(10, Math.round(r.height * dpr));
+  if (c.width !== w || c.height !== h) { c.width = w; c.height = h; }
+  const g = c.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0);
+  return { g, w: r.width, h: r.height };
+}
+let dirty = true, probVoice = 0;
+const shown = { walkers: [], step: -1, bar: null };
+
+function latticeLayout(w, h) {
+  const { A, B, C } = bounds(EFF);
+  const pos = (a, b, c) => [a + 0.5 * b + c * 0.38, -0.87 * b - c * 0.5];
+  let minx = 1e9, maxx = -1e9, miny = 1e9, maxy = -1e9;
+  for (const n of allNodes(EFF)) { const [x, y] = pos(n[0], n[1], n[2]); minx = Math.min(minx, x); maxx = Math.max(maxx, x); miny = Math.min(miny, y); maxy = Math.max(maxy, y); }
+  const pad = 0.6, sc = Math.min(w / (maxx - minx + 2 * pad), h / (maxy - miny + 2 * pad));
+  const ox = (w - (maxx - minx) * sc) / 2 - minx * sc, oy = (h - (maxy - miny) * sc) / 2 - miny * sc;
+  return { sc, P: (a, b, c) => { const [x, y] = pos(a, b, c); return [ox + x * sc, oy + y * sc]; } };
+}
+function drawLattice() {
+  const c = $('cLattice'), { g, w, h } = fitCanvas(c);
+  g.clearRect(0, 0, w, h);
+  const L = latticeLayout(w, h), { A, B, C } = bounds(EFF);
+  const nodes = allNodes(EFF);
+  const visits = engine.visits; let vmax = 1; for (const v of visits.values()) vmax = Math.max(vmax, v);
+  // edges
+  g.lineWidth = 1;
+  for (const [a, b, cc] of nodes) {
+    const p0 = L.P(a, b, cc);
+    const nb = [[1, 0, 0, 'rgba(232,176,74,.18)'], [0, 1, 0, 'rgba(95,199,192,.16)'], [0, 0, 1, 'rgba(211,107,143,.12)']];
+    for (const [da, db, dc, col] of nb) {
+      if (Math.abs(a + da) > A || Math.abs(b + db) > B || Math.abs(cc + dc) > C) continue;
+      const p1 = L.P(a + da, b + db, cc + dc); g.strokeStyle = col; g.beginPath(); g.moveTo(p0[0], p0[1]); g.lineTo(p1[0], p1[1]); g.stroke();
+    }
+  }
+  const rad = L.sc * 0.2;
+  // nodes
+  for (const [a, b, cc] of nodes) {
+    const [x, y] = L.P(a, b, cc);
+    const heat = (visits.get(a + ',' + b + ',' + cc) || 0) / vmax;
+    const isC = a === EFF.ca && b === EFF.cb && cc === EFF.cc;
+    const r = rad * (cc === 0 ? 1 : 0.82);
+    if (heat > 0.01) { g.fillStyle = `rgba(232,176,74,${0.12 + heat * 0.5})`; g.beginPath(); g.arc(x, y, r * (1.25 + heat * 0.9), 0, 7); g.fill(); }
+    g.fillStyle = cc === 0 ? '#1f2427' : (cc > 0 ? '#2a1f25' : '#1d2230');
+    g.strokeStyle = isC ? '#e8b04a' : (cc === 0 ? '#4a5450' : (cc > 0 ? '#6b3f52' : '#3e4a7a'));
+    g.lineWidth = isC ? 3 : 1;
+    g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); g.stroke();
+    const lab = ratioStr(a, b, cc);
+    const fs = Math.max(7, Math.min(13, r * 1.9 / Math.max(3, lab.length) * 1.7));
+    g.fillStyle = cc === 0 ? '#c9cec6' : '#8f9894'; g.font = `${fs}px ui-monospace, Menlo, monospace`; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillText(lab, x, y);
+  }
+  // walkers
+  const ws = playing ? shown.walkers : engine.walkers.slice(0, EFF.voices).map(w => ({ a: w.a, b: w.b, c: w.c, trail: w.trail }));
+  ws.forEach((w, v) => {
+    if (!w) return;
+    const tr = w.trail || [];
+    g.strokeStyle = VCOL[v]; g.lineWidth = 2; g.globalAlpha = 0.5; g.beginPath();
+    tr.forEach((t, i) => { const [x, y] = L.P(t[0], t[1], t[2]); const o = [(v - 1.5) * 3, (v - 1.5) * 3]; if (i) g.lineTo(x + o[0], y + o[1]); else g.moveTo(x + o[0], y + o[1]); });
+    g.stroke(); g.globalAlpha = 1;
+    const [x, y] = L.P(w.a, w.b, w.c);
+    const ang = v * Math.PI / 2 - Math.PI / 4;
+    const px = x + Math.cos(ang) * rad * 0.95, py = y + Math.sin(ang) * rad * 0.95;
+    g.fillStyle = VCOL[v]; g.beginPath(); g.arc(px, py, Math.max(5, rad * 0.32), 0, 7); g.fill();
+    if (w.flash && performance.now() - w.flash < 220) { g.strokeStyle = VCOL[v]; g.lineWidth = 2; g.beginPath(); g.arc(x, y, rad * 1.5, 0, 7); g.stroke(); }
+  });
+}
+function drawProbs() {
+  const c = $('cProbs'), { g, w, h } = fitCanvas(c);
+  g.clearRect(0, 0, w, h);
+  const pr = (playing && shown.probs && shown.probs[probVoice]) || engine.walkers[probVoice].probs;
+  const bw = w / 8;
+  for (let i = 0; i < 8; i++) {
+    const v = pr[i] || 0, bh = (h - 30) * v;
+    g.fillStyle = '#22282b'; g.fillRect(i * bw + 4, 6, bw - 8, h - 30);
+    g.fillStyle = VCOL[probVoice]; g.fillRect(i * bw + 4, h - 24 - bh, bw - 8, bh);
+    g.fillStyle = '#9aa29e'; g.font = '12px ui-monospace, Menlo, monospace'; g.textAlign = 'center';
+    g.fillText(PROB_LABELS[i], i * bw + bw / 2, h - 8);
+    if (v > 0.005) { g.fillStyle = '#d9ddd5'; g.font = '11px ui-monospace, Menlo, monospace'; g.fillText((v * 100).toFixed(0) + '%', i * bw + bw / 2, Math.max(18, h - 30 - bh)); }
+  }
+}
+function drawCA() {
+  const c = $('cCA'), { g, w, h } = fitCanvas(c);
+  g.clearRect(0, 0, w, h);
+  const hist = engine.hist, n = engine.steps, rowsN = Math.min(hist.length, 16);
+  const gut = 26, cw = (w - gut) / n, ch = h / 16;
+  const startIdx = hist.length - rowsN;
+  const bd = playing ? shown.bar : lastBar;
+  for (let r = 0; r < rowsN; r++) {
+    const row = hist[startIdx + r], y = h - (rowsN - r) * ch;
+    for (let i = 0; i < n; i++) {
+      if (row[i]) { g.fillStyle = r === rowsN - 1 ? '#d9ddd5' : `rgba(217,221,213,${0.15 + 0.6 * r / rowsN})`; g.fillRect(gut + i * cw + 1, y + 1, cw - 2, ch - 2); }
+    }
+    if (bd) bd.rows.forEach((src, v) => { if (src === startIdx + r) { g.fillStyle = VCOL[v]; g.fillRect(2 + v * 6, y + 1, 5, ch - 2); } });
+  }
+  if (curStep >= 0) { g.fillStyle = 'rgba(232,176,74,.22)'; g.fillRect(gut + curStep * cw, 0, cw, h); }
+  g.strokeStyle = '#2a3034'; g.strokeRect(gut, h - ch, w - gut, ch);
+}
+let bifCanvas = null;
+function buildBif(w, h) {
+  const oc = document.createElement('canvas'); oc.width = Math.round(w); oc.height = Math.round(h);
+  const g = oc.getContext('2d'); g.fillStyle = 'rgba(217,221,213,.35)';
+  for (let px = 0; px < oc.width; px++) {
+    const r = 3.4 + 0.6 * px / oc.width; let x = 0.5;
+    for (let i = 0; i < 300; i++) x = r * x * (1 - x);
+    for (let i = 0; i < 120; i++) { x = r * x * (1 - x); g.fillRect(px, (1 - x) * oc.height, 1, 1); }
+  }
+  return oc;
+}
+function drawLog() {
+  const c = $('cLog'), { g, w, h } = fitCanvas(c);
+  g.clearRect(0, 0, w, h);
+  const bh = h * 0.62, sh = h - bh - 6;
+  if (!bifCanvas || bifCanvas.width !== Math.round(w) || bifCanvas.height !== Math.round(bh)) bifCanvas = buildBif(w, bh);
+  g.drawImage(bifCanvas, 0, 0, w, bh);
+  const rx = (EFF.r - 3.4) / 0.6 * w;
+  g.strokeStyle = '#e8b04a'; g.lineWidth = 2; g.beginPath(); g.moveTo(rx, 0); g.lineTo(rx, bh); g.stroke();
+  g.strokeStyle = 'rgba(255,122,89,.5)'; g.setLineDash([4, 4]); g.beginPath(); g.moveTo(0, (1 - 0.85) * bh); g.lineTo(w, (1 - 0.85) * bh); g.stroke(); g.setLineDash([]);
+  // orbit history
+  const xs = engine.xs.slice(-64);
+  const y0 = bh + 6;
+  g.fillStyle = '#1b1f22'; g.fillRect(0, y0, w, sh);
+  g.strokeStyle = '#e8b04a'; g.lineWidth = 1.5; g.beginPath();
+  xs.forEach((x, i) => { const px = i / 63 * w, py = y0 + (1 - x) * sh; if (i) g.lineTo(px, py); else g.moveTo(px, py); });
+  g.stroke();
+  if (xs.length) { const x = xs[xs.length - 1]; g.fillStyle = '#e8b04a'; g.beginPath(); g.arc(rx, (1 - x) * bh, 5, 0, 7); g.fill(); }
+  g.fillStyle = '#7f8a86'; g.font = '11px ui-monospace, Menlo, monospace'; g.textAlign = 'left';
+  g.fillText('x per bar (last 64)', 6, y0 + 12);
+  g.fillText('3.4', 4, 12); g.textAlign = 'right'; g.fillText('4.0', w - 4, 12);
+}
+function drawRoll(id) {
+  const c = $(id || 'cRoll'), { g, w, h } = fitCanvas(c);
+  g.clearRect(0, 0, w, h);
+  const lo = P.root - 26, hi = P.root + 22;
+  g.strokeStyle = '#1e2326'; g.lineWidth = 1;
+  for (let m = Math.ceil(lo); m <= hi; m++) { const y = h - (m - lo) / (hi - lo) * h; g.strokeStyle = m % 12 === P.root % 12 ? '#323a3e' : '#1b2023'; g.beginPath(); g.moveTo(0, y); g.lineTo(w, y); g.stroke(); }
+  if (!AC) return;
+  const now = AC.currentTime, win = Math.max(6, 8 * 240 / P.tempo * 0.5);
+  const x0 = w * 0.82;
+  if (!id) rollEvents = rollEvents.filter(e => e.t + e.d > now - win);
+  for (const e of rollEvents) {
+    const x = x0 + (e.t - now) / win * x0, xw = Math.max(3, e.d / win * x0);
+    const y = h - (e.mf - lo) / (hi - lo) * h;
+    g.fillStyle = VCOL[e.v]; g.globalAlpha = 0.35 + 0.6 * e.vel / 127 * (e.t <= now ? 1 : 0.5);
+    g.fillRect(x, y - 3, xw, 6);
+  }
+  g.globalAlpha = 1; g.strokeStyle = '#e8b04a'; g.beginPath(); g.moveTo(x0, 0); g.lineTo(x0, h); g.stroke();
+}
+function frame() {
+  if (playing && AC) {
+    const now = AC.currentTime;
+    while (vizQ.length && vizQ[0].time <= now) {
+      const q = vizQ.shift();
+      curStep = q.step; shown.bar = q.bar; if (q.bar.p) EFF = q.bar.p;
+      for (const e of q.evs) {
+        const ww = shown.walkers[e.voice] || (shown.walkers[e.voice] = { a: 0, b: 0, c: 0, trail: [] });
+        ww.a = e.a; ww.b = e.b; ww.c = e.c; ww.flash = performance.now();
+        ww.trail.push([e.a, e.b, e.c]); if (ww.trail.length > 10) ww.trail.shift();
+        $('rollLab').textContent = $('rollLab2').textContent = 'v' + (e.voice + 1) + ' ' + ratioStr(e.a, e.b, e.c) + ' · ' + e.cents.toFixed(1) + '¢';
+      }
+      shown.probs = engine.walkers.map(w => w.probs.slice());
+      $('caLab').textContent = 'gen ' + q.bar.bar + (q.bar.rule !== P.rule ? ' · rule ' + q.bar.rule : '');
+      updateRuleDrift(q.bar.rule);
+      $('padBar').textContent = 'bar ' + q.bar.bar; $('padStatus').textContent = padStatusText();
+    }
+    shown.walkers.length = Math.min(shown.walkers.length, EFF.voices);
+    dirty = true;
+  }
+  if (dirty && $('view-play').classList.contains('active')) { drawLattice(); drawProbs(); drawCA(); drawLog(); drawRoll(); drawFields(); if (playing) updateModLabels(shown.bar); dirty = false; }
+  else if (dirty && $('view-pads').classList.contains('active')) { if (!playing) rollEvents = rollEvents.filter(e => AC && e.t + e.d > AC.currentTime - 30); drawRoll('cRoll2'); if (AC) { const now = AC.currentTime; rollEvents = rollEvents.filter(e => e.t + e.d > now - 30); } dirty = false; }
+  requestAnimationFrame(frame);
+}
+
+/* ================= idle preview: re-simulate a few bars on change ================= */
+let idleT = null;
+function refreshIdle() {
+  if (playing) return;
+  clearTimeout(idleT);
+  idleT = setTimeout(() => {
+    engine = new Engine(P, SEED);
+    EFF = P;
+    for (let i = 0; i < 12; i++) { lastBar = engine.advanceBar(P); }
+    engine.walkers.forEach(w => { w.trail = []; });
+    // replay trail from last bar
+    for (const e of lastBar.events) { const w = engine.walkers[e.voice]; w.trail.push([e.a, e.b, e.c]); if (w.trail.length > 10) w.trail.shift(); }
+    $('caLab').textContent = 'gen ' + lastBar.bar + ' (preview)';
+    updateRuleDrift(lastBar.rule);
+    dirty = true;
+  }, 60);
+}
+function updateRuleDrift(r) { $('ruleDrift').textContent = r !== P.rule ? 'drifted → ' + r : ''; }
+
+/* ================= controls UI ================= */
+const ctlEls = {};
+function buildControls() {
+  const host = $('controls'), groups = {};
+  for (const d of PARAMS) {
+    const [k, label, min, max, step, def, grp, fmt] = d;
+    if (!groups[grp]) { const p = document.createElement('div'); p.className = 'panel group'; p.innerHTML = `<h3>${grp}</h3>`; host.appendChild(p); groups[grp] = p; }
+    const el = document.createElement('div'); el.className = 'ctl';
+    el.innerHTML = `<div class="lab"><span>${label}</span><span></span></div><input type="range" min="${min}" max="${max}" step="${step}">`;
+    const inp = el.querySelector('input'), val = el.querySelectorAll('.lab span')[1];
+    const f = v => fmt ? fmt(v) : (+v).toFixed(2);
+    const show = eff => { val.textContent = f(P[k]) + (eff != null && Math.abs(eff - P[k]) > 0.004 ? ' → ' + f(eff) : ''); };
+    inp.addEventListener('input', () => { P[k] = parseFloat(inp.value); show(); onParam(k); });
+    let lastTap = 0;
+    el.querySelector('.lab').addEventListener('click', () => { const t = Date.now(); if (t - lastTap < 350) { P[k] = def; inp.value = def; show(); onParam(k); } lastTap = t; });
+    groups[grp].appendChild(el);
+    ctlEls[k] = { inp, show };
+  }
+  // rule bits
+  const rb = $('ruleBits');
+  for (let b = 7; b >= 0; b--) {
+    const d = document.createElement('div'); d.className = 'rb'; d.dataset.bit = b;
+    const l = (b >> 2) & 1, c = (b >> 1) & 1, r = b & 1;
+    d.innerHTML = `<div class="pat"><i class="${l ? 'f' : ''}"></i><i class="${c ? 'f' : ''}"></i><i class="${r ? 'f' : ''}"></i></div><div class="out"><i></i></div>`;
+    d.addEventListener('click', () => { P.rule ^= 1 << b; syncUI(); onParam('rule'); });
+    rb.appendChild(d);
+  }
+  const chips = $('ruleChips');
+  for (const r of RULE_CHIPS) { const bt = document.createElement('button'); bt.textContent = r; bt.onclick = () => { P.rule = r; syncUI(); onParam('rule'); }; chips.appendChild(bt); }
+  $('ruleDn').onclick = () => { P.rule = (P.rule + 255) % 256; syncUI(); onParam('rule'); };
+  $('ruleUp').onclick = () => { P.rule = (P.rule + 1) % 256; syncUI(); onParam('rule'); };
+  const ss = $('stepsSeg');
+  for (const s of STEP_CHOICES) { const bt = document.createElement('button'); bt.textContent = s; bt.dataset.v = s; bt.onclick = () => { P.steps = s; syncUI(); onParam('steps'); }; ss.appendChild(bt); }
+  // legend
+  $('legend').innerHTML = VCOL.map((c, i) => `<span><i style="background:${c}"></i>voice ${i + 1}</span>`).join('') + '<span>○ grey c=0 · rose c=+1 (×7) · blue c=−1 (÷7)</span>';
+}
+function syncUI() {
+  if (!playing) EFF = P;
+  ensureMods(P); if ($('lanes').children.length) syncFields();
+  for (const d of PARAMS) { const k = d[0]; if (ctlEls[k]) { ctlEls[k].inp.value = P[k]; ctlEls[k].show(); } }
+  $('ruleNum').textContent = P.rule;
+  document.querySelectorAll('.rb').forEach(d => d.classList.toggle('f', !!((P.rule >> +d.dataset.bit) & 1)));
+  document.querySelectorAll('#stepsSeg button').forEach(b => b.classList.toggle('on', +b.dataset.v === P.steps));
+  $('stepsVal').textContent = P.steps;
+  $('seed').value = SEED;
+  $('logLab').textContent = 'r ' + P.r.toFixed(3);
+  $('centerLab').textContent = 'centre ' + ratioStr(P.ca, P.cb, P.cc);
+}
+function onParam(k) {
+  if (FX && ['space', 'volume'].includes(k)) FX.set(P);
+  if (k === 'r') $('logLab').textContent = 'r ' + P.r.toFixed(3);
+  if (k === 'radius') { const { A, B, C } = bounds(P); P.ca = clamp(P.ca, -A, A); P.cb = clamp(P.cb, -B, B); P.cc = clamp(P.cc, -C, C); syncUI(); }
+  saveSession();
+  if (!playing && !['space', 'volume', 'tone', 'stretch', 'grit', 'release', 'tempo'].includes(k)) refreshIdle();
+  dirty = true;
+}
+
+/* ---- canvas interaction ---- */
+function canvasXY(c, ev) { const r = c.getBoundingClientRect(); return [ev.clientX - r.left, ev.clientY - r.top, r.width, r.height]; }
+function bindCanvas() {
+  $('cLattice').addEventListener('pointerdown', ev => {
+    const [x, y, w, h] = canvasXY($('cLattice'), ev), L = latticeLayout(w, h);
+    let best = null, bd = 1e9;
+    for (const n of allNodes(EFF)) { const [nx, ny] = L.P(n[0], n[1], n[2]); const d = Math.hypot(nx - x, ny - y); if (d < bd) { bd = d; best = n; } }
+    if (best && bd < L.sc * 0.45) { P.ca = best[0]; P.cb = best[1]; P.cc = best[2]; syncUI(); onParam('center'); toast('Gravity centre → ' + ratioStr(best[0], best[1], best[2]), 1200); }
+  });
+  $('cProbs').addEventListener('pointerdown', () => { probVoice = (probVoice + 1) % Math.max(1, EFF.voices); $('probLab').textContent = 'voice ' + (probVoice + 1) + ' · tap to switch'; dirty = true; });
+  $('cCA').addEventListener('pointerdown', ev => {
+    const [x, y, w, h] = canvasXY($('cCA'), ev), n = engine.steps, gut = 26, cw = (w - gut) / n, ch = h / 16;
+    if (y < h - ch * 2 || x < gut) return;
+    const i = Math.floor((x - gut) / cw); if (i < 0 || i >= n) return;
+    engine.hist[engine.hist.length - 1][i] ^= 1; dirty = true;
+  });
+  const logC = $('cLog'); let drag = false;
+  const setR = ev => { const [x, , w] = canvasXY(logC, ev); P.r = clamp(3.4 + 0.6 * x / w, 3.4, 4.0); P.r = Math.round(P.r * 1000) / 1000; ctlEls.r.inp.value = P.r; ctlEls.r.show(); onParam('r'); };
+  logC.addEventListener('pointerdown', ev => { drag = true; logC.setPointerCapture(ev.pointerId); setR(ev); });
+  logC.addEventListener('pointermove', ev => { if (drag) setR(ev); });
+  logC.addEventListener('pointerup', () => { drag = false; });
+  logC.addEventListener('pointercancel', () => { drag = false; });
+}
+
+/* ---- mutate / randomize ---- */
+function gauss() { return Math.sqrt(-2 * Math.log(Math.random() + 1e-12)) * Math.cos(2 * Math.PI * Math.random()); }
+function mutate(amount) {
+  for (const d of PARAMS) {
+    const [k, , min, max, step, , grp] = d;
+    if (NOT_MUTABLE.has(k) || grp.startsWith('Sound')) continue;
+    let v = P[k] + gauss() * amount * (max - min);
+    v = Math.round(clamp(v, min, max) / step) * step;
+    P[k] = +v.toFixed(4);
+  }
+  if (Math.random() < 0.5) P.rule ^= 1 << ((Math.random() * 8) | 0);
+}
+function randomize() {
+  for (const d of PARAMS) {
+    const [k, , min, max, step, , grp] = d;
+    if (NOT_MUTABLE.has(k) || grp.startsWith('Sound')) continue;
+    let v = min + Math.random() * (max - min);
+    if (k === 'leap' || k === 'mutation') v = Math.pow(Math.random(), 2.2) * (max - min);
+    P[k] = +(Math.round(v / step) * step).toFixed(4);
+  }
+  P.rule = Math.random() < 0.6 ? RULE_CHIPS[(Math.random() * RULE_CHIPS.length) | 0] : (Math.random() * 256) | 0;
+}
+
+/* ================= presets ================= */
+const SLOT_KEY = 'latticeDrift.slot.', SESSION_KEY = 'latticeDrift.session';
+function snapshot() { return JSON.stringify({ v: 2, seed: SEED, P, pads: PADS }); }
+function applySnapshot(s) {
+  const o = typeof s === 'string' ? JSON.parse(s) : s;
+  if (!o || !o.P) throw new Error('not a Lattice Drift preset');
+  const d = defaults(); P = ensureMods(Object.assign(d, o.P)); SEED = String(o.seed || SEED);
+  if (Array.isArray(o.pads)) { for (let i = 0; i < 16; i++) PADS[i] = o.pads[i] ? Object.assign(defaults(), o.pads[i]) : null; LIVE.playing = -1; renderPads(); }
+  syncUI(); refreshIdle(); if (FX) FX.set(P);
+}
+function saveSession() { clearTimeout(saveSession._t); saveSession._t = setTimeout(() => store(SESSION_KEY, snapshot()), 300); }
+let storeArmed = false;
+function buildSlots() {
+  const host = $('slots'); host.innerHTML = '';
+  for (let i = 1; i <= 8; i++) {
+    const b = document.createElement('button'); b.textContent = i;
+    if (load(SLOT_KEY + i)) b.classList.add('filled');
+    b.onclick = () => {
+      if (storeArmed) { if (store(SLOT_KEY + i, snapshot())) toast('Stored in slot ' + i); else toast('Storage unavailable in this view: use Copy preset'); storeArmed = false; $('bStore').classList.remove('on'); host.classList.remove('arm'); buildSlots(); }
+      else { const s = load(SLOT_KEY + i); if (s) { applySnapshot(s); toast('Recalled slot ' + i); } else toast('Slot ' + i + ' is empty'); }
+    };
+    host.appendChild(b);
+  }
+}
+
+/* ================= MIDI file writer ================= */
+function vlq(n) { const out = [n & 0x7f]; n >>= 7; while (n > 0) { out.unshift((n & 0x7f) | 0x80); n >>= 7; } return out; }
+function str4(s) { return [...s].map(c => c.charCodeAt(0)); }
+function u32(n) { return [(n >>> 24) & 255, (n >>> 16) & 255, (n >>> 8) & 255, n & 255]; }
+function u16(n) { return [(n >> 8) & 255, n & 255]; }
+function trackChunk(msgs) {
+  msgs.sort((x, y) => x.tick - y.tick || x.ord - y.ord);
+  const data = []; let last = 0;
+  for (const m of msgs) { data.push(...vlq(Math.max(0, m.tick - last)), ...m.bytes); last = Math.max(last, m.tick); }
+  data.push(0, 0xff, 0x2f, 0);
+  return [...str4('MTrk'), ...u32(data.length), ...data];
+}
+function metaMsgs(tempo, name) {
+  const us = Math.round(60000000 / tempo);
+  const nm = [...name].map(c => c.charCodeAt(0) & 0x7f);
+  return [
+    { tick: 0, ord: -3, bytes: [0xff, 0x03, ...vlq(nm.length), ...nm] },
+    { tick: 0, ord: -2, bytes: [0xff, 0x51, 0x03, (us >> 16) & 255, (us >> 8) & 255, us & 255] },
+    { tick: 0, ord: -1, bytes: [0xff, 0x58, 0x04, 4, 2, 24, 8] },
+  ];
+}
+function noteMsgs(events, tuning, chanFn) {
+  const msgs = [], usedCh = new Set();
+  const panVar = new Set(events.map(e => e.pan == null ? 'x' : e.pan.toFixed(2))).size > 1;
+  const toneVar = new Set(events.map(e => e.snd ? e.snd.tone.toFixed(2) : 'x')).size > 1;
+  const notes = events.map(e => {
+    let n = Math.round(e.mf), dev = e.drum ? 0 : (e.mf - n) * 100;
+    while (n > 127) n -= 12; while (n < 0) n += 12;
+    const ch = chanFn(e); usedCh.add(ch);
+    let vel = e.vel;
+    if (tuning === 'velcode' && !e.drum) vel = clamp(64 + Math.round(dev), 1, 127);
+    return { on: e.tick, off: e.tick + e.durTicks, n, ch, vel, dev, pan: e.pan, tone: e.snd ? e.snd.tone : null, hit: !!e.hit, lvl: e.hit ? (e.level == null ? 1 : e.level) : null };
+  });
+  // prevent same-channel same-note overlaps (a later note-on would be cut by an earlier note-off)
+  const byKey = {};
+  for (const x of notes) (byKey[x.ch + ':' + x.n] = byKey[x.ch + ':' + x.n] || []).push(x);
+  for (const k in byKey) {
+    const a = byKey[k].sort((p, q) => p.on - q.on || q.vel - p.vel);
+    for (let i = 0; i < a.length - 1; i++) {
+      if (a[i].drop) continue;
+      let j = i + 1;
+      while (j < a.length && a[j].on === a[i].on) { a[i].off = Math.max(a[i].off, a[j].off); a[j].drop = true; j++; } // unison from two voices: merge
+      if (j < a.length && a[i].off > a[j].on) a[i].off = a[j].on;
+    }
+  }
+  for (let i = notes.length - 1; i >= 0; i--) if (notes[i].drop) notes.splice(i, 1);
+  if (tuning === 'bend') for (const ch of usedCh) msgs.push(
+    { tick: 0, ord: 0, bytes: [0xb0 | ch, 101, 0] }, { tick: 0, ord: 0, bytes: [0xb0 | ch, 100, 0] },
+    { tick: 0, ord: 0, bytes: [0xb0 | ch, 6, 2] }, { tick: 0, ord: 0, bytes: [0xb0 | ch, 38, 0] },
+    { tick: 0, ord: 0, bytes: [0xb0 | ch, 101, 127] }, { tick: 0, ord: 0, bytes: [0xb0 | ch, 100, 127] });
+  const lastCC = {};
+  for (const x of notes.slice().sort((a, b) => a.on - b.on)) {
+    if (panVar && x.pan != null) { const v = clamp(Math.round((x.pan + 1) * 63.5), 0, 127); if (lastCC[x.ch + ':10'] !== v) { msgs.push({ tick: x.on, ord: 1, bytes: [0xb0 | x.ch, 10, v] }); lastCC[x.ch + ':10'] = v; } }
+    if (toneVar && x.tone != null) { const v = clamp(Math.round(x.tone * 127), 0, 127); if (lastCC[x.ch + ':74'] !== v) { msgs.push({ tick: x.on, ord: 1, bytes: [0xb0 | x.ch, 74, v] }); lastCC[x.ch + ':74'] = v; } }
+  }
+  // math hits have their own expression level (CC11) on their own channel, independent of velocity (which carries cents in JI mode)
+  for (const x of notes.slice().sort((a, b) => a.on - b.on)) {
+    if (!x.hit) continue;
+    const v = clamp(Math.round(x.lvl * 127), 0, 127);
+    if (lastCC[x.ch + ':11'] !== v) { msgs.push({ tick: x.on, ord: 1, bytes: [0xb0 | x.ch, 11, v] }); lastCC[x.ch + ':11'] = v; }
+  }
+  for (const x of notes) {
+    if (tuning === 'bend') { const v = clamp(Math.round(8192 + x.dev / 200 * 8192), 0, 16383); msgs.push({ tick: x.on, ord: 1, bytes: [0xe0 | x.ch, v & 0x7f, v >> 7] }); }
+    msgs.push({ tick: x.on, ord: 2, bytes: [0x90 | x.ch, x.n, x.vel] });
+    msgs.push({ tick: x.off, ord: 0, bytes: [0x80 | x.ch, x.n, 0] });
+  }
+  return msgs;
+}
+function buildMidi(events, { tuning, format, tempo, name }) {
+  const chanFn = e => e.drum ? 9 : e.hit ? 4 : ((tuning === 'bend' || format === 1) ? e.voice : 0);
+  if (format === 0) {
+    const t = trackChunk([...metaMsgs(tempo, name), ...noteMsgs(events, tuning, chanFn)]);
+    return new Uint8Array([...str4('MThd'), ...u32(6), ...u16(0), ...u16(1), ...u16(480), ...t]);
+  }
+  const voices = [...new Set(events.map(e => e.voice))].sort();
+  const tracks = [trackChunk(metaMsgs(tempo, name))];
+  for (const v of voices) {
+    const nm = [...('voice ' + (v + 1))].map(c => c.charCodeAt(0));
+    tracks.push(trackChunk([{ tick: 0, ord: -3, bytes: [0xff, 0x03, nm.length, ...nm] }, ...noteMsgs(events.filter(e => e.voice === v), tuning, chanFn)]));
+  }
+  const body = []; for (const t of tracks) for (const b of t) body.push(b);
+  return new Uint8Array([...str4('MThd'), ...u32(6), ...u16(1), ...u16(tracks.length), ...u16(480), ...body]);
+}
+
+/* ================= zip (store) + wav ================= */
+const CRC_T = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
+function crc32(d) { let c = 0xffffffff; for (let i = 0; i < d.length; i++) c = CRC_T[(c ^ d[i]) & 255] ^ (c >>> 8); return (c ^ 0xffffffff) >>> 0; }
+function makeZip(files) {
+  const parts = [], central = []; let off = 0;
+  const now = new Date(), dt = ((now.getFullYear() - 1980) << 9) | ((now.getMonth() + 1) << 5) | now.getDate(), tm = (now.getHours() << 11) | (now.getMinutes() << 5);
+  const le16 = n => [n & 255, (n >> 8) & 255], le32 = n => [n & 255, (n >>> 8) & 255, (n >>> 16) & 255, (n >>> 24) & 255];
+  for (const f of files) {
+    const name = new TextEncoder().encode(f.name), data = f.data, crc = crc32(data);
+    const hdr = new Uint8Array([...le32(0x04034b50), ...le16(20), ...le16(0), ...le16(0), ...le16(tm), ...le16(dt), ...le32(crc), ...le32(data.length), ...le32(data.length), ...le16(name.length), ...le16(0), ...name]);
+    parts.push(hdr, data);
+    central.push(new Uint8Array([...le32(0x02014b50), ...le16(20), ...le16(20), ...le16(0), ...le16(0), ...le16(tm), ...le16(dt), ...le32(crc), ...le32(data.length), ...le32(data.length), ...le16(name.length), ...le16(0), ...le16(0), ...le16(0), ...le16(0), ...le32(0), ...le32(off), ...name]));
+    off += hdr.length + data.length;
+  }
+  const cdSize = central.reduce((s, c) => s + c.length, 0);
+  const end = new Uint8Array([...le32(0x06054b50), ...le16(0), ...le16(0), ...le16(files.length), ...le16(files.length), ...le32(cdSize), ...le32(off), ...le16(0)]);
+  return new Blob([...parts, ...central, end], { type: 'application/zip' });
+}
+function encodeWav(buf) {
+  const nch = buf.numberOfChannels, len = buf.length, sr = buf.sampleRate;
+  const out = new DataView(new ArrayBuffer(44 + len * nch * 2));
+  const ws = (o, s) => { for (let i = 0; i < s.length; i++) out.setUint8(o + i, s.charCodeAt(i)); };
+  ws(0, 'RIFF'); out.setUint32(4, 36 + len * nch * 2, true); ws(8, 'WAVE'); ws(12, 'fmt '); out.setUint32(16, 16, true); out.setUint16(20, 1, true); out.setUint16(22, nch, true);
+  out.setUint32(24, sr, true); out.setUint32(28, sr * nch * 2, true); out.setUint16(32, nch * 2, true); out.setUint16(34, 16, true); ws(36, 'data'); out.setUint32(40, len * nch * 2, true);
+  const chs = []; for (let c = 0; c < nch; c++) chs.push(buf.getChannelData(c));
+  let o = 44; for (let i = 0; i < len; i++) for (let c = 0; c < nch; c++) { const s = clamp(chs[c][i], -1, 1); out.setInt16(o, s < 0 ? s * 32768 : s * 32767, true); o += 2; }
+  return new Uint8Array(out.buffer);
+}
+
+/* ================= saving files ================= */
+let DL = null; const IN_FRAME = (() => { try { return window.self !== window.top; } catch (e) { return true; } })();
+const DL_OK = new Set(['json', 'txt', 'md', 'zip', 'csv', 'html']);
+(async () => { try { if (window.claude && typeof window.claude.use === 'function') DL = await window.claude.use('downloads'); } catch (e) { DL = null; } updateDlNote(); })();
+function updateDlNote() {
+  $('dlNote').textContent = DL ? 'Files are offered through the viewer\'s save dialog. MIDI and WAV arrive inside a .zip (the viewer only allows certain file types); unzip in Files.'
+    : (IN_FRAME ? 'Saving may be unavailable in this embedded view. If nothing happens, open the page full-screen in Safari.' : 'Files download directly to your Downloads folder.');
+}
+const extOf = n => n.split('.').pop().toLowerCase();
+async function saveFiles(files, zipName) {
+  let name, data;
+  if (files.length === 1 && (!DL || DL_OK.has(extOf(files[0].name)))) { name = files[0].name; data = new Blob([files[0].data]); }
+  else { name = zipName; data = makeZip(files); }
+  if (DL) {
+    try { await DL.save({ filename: name, data }); toast('Saved ' + name); }
+    catch (e) { toast(e && e.code === 'declined' ? 'Save cancelled' : 'Save failed: ' + ((e && (e.code || e.message)) || e)); }
+    return;
+  }
+  try {
+    const url = URL.createObjectURL(data), a = document.createElement('a');
+    a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 4000); toast('Downloading ' + name);
+  } catch (e) { toast('Download blocked here: open the page directly in Safari'); }
+}
+
+/* ================= export view ================= */
+const EX = { src: 'render', tuning: 'velcode', layout: 'pervoice' };
+const TUN_NOTES = {
+  velcode: 'Nearest 12-TET key, velocity = 64 + cents offset. Paste the JI decoder (Drambo tab) after the sequencer to restore exact ratios. Dynamics are traded for tuning.',
+  '12tet': 'Plain 12-TET: every note rounded to the nearest semitone, velocity = harmonic accent. Works with anything; the comma drift becomes audible only as register changes.',
+  bend: 'Each voice on its own channel (1–4) with a pitch-bend message before every note (bend range set to ±2 semitones via RPN). For synths and players that honour pitch bend (e.g. a multitimbral AUv3 fed by a MIDI file player). Drambo\'s sequencer import is not expected to keep the bends.'
+};
+function segBind(id, key, after) {
+  $(id).querySelectorAll('button').forEach(b => b.onclick = () => { EX[key] = b.dataset.v; $(id).querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); if (after) after(); });
+}
+function exportEvents() {
+  const start = +$('startBar').value, len = +$('lenBars').value;
+  let evs;
+  if (EX.src === 'perf') {
+    if (!perfLog.length) { toast('Nothing performed yet: press Play first'); return null; }
+    const b0 = perfLog[0].bar;
+    evs = perfLog.filter(e => e.bar - b0 >= start && e.bar - b0 < start + len);
+  } else {
+    evs = renderPiece(P, SEED, start + len).events.filter(e => e.bar >= start);
+  }
+  if (!evs.length) { toast('No notes in that range'); return null; }
+  const t0 = Math.floor(evs[0].tick / BAR_TICKS) * BAR_TICKS;
+  return evs.map(e => Object.assign({}, e, { tick: e.tick - t0 }));
+}
+let lastRender = null;
+function doRender() {
+  const evs = exportEvents(); if (!evs) return;
+  lastRender = evs; drawRender(evs);
+}
+function drawRender(evs) {
+  const c = $('cRender'), { g, w, h } = fitCanvas(c);
+  g.clearRect(0, 0, w, h);
+  const maxT = Math.max(...evs.map(e => e.tick + e.durTicks)), bars = Math.max(Math.ceil(maxT / BAR_TICKS) - (maxT % BAR_TICKS < BAR_TICKS / 2 && maxT > BAR_TICKS ? 1 : 0), Math.floor(Math.max(...evs.map(e => e.tick)) / BAR_TICKS) + 1);
+  const mfs = evs.map(e => e.mf), lo = Math.min(...mfs) - 1, hi = Math.max(...mfs) + 1;
+  g.strokeStyle = '#1e2326';
+  for (let b = 0; b <= bars; b++) { const x = b / bars * w; g.strokeStyle = b % 4 ? '#181c1f' : '#2a3034'; g.beginPath(); g.moveTo(x, 0); g.lineTo(x, h); g.stroke(); }
+  for (const e of evs) {
+    const x = e.tick / (bars * BAR_TICKS) * w, xw = Math.max(1.5, e.durTicks / (bars * BAR_TICKS) * w), y = h - (e.mf - lo) / (hi - lo) * h;
+    g.fillStyle = VCOL[e.voice]; g.globalAlpha = 0.35 + 0.6 * e.vel / 127; g.fillRect(x, y - 2, xw, 4);
+  }
+  g.globalAlpha = 1;
+  const secs = bars * 240 / P.tempo, nodes = new Map();
+  for (const e of evs) { const k = ratioStr(e.a, e.b, e.c); nodes.set(k, (nodes.get(k) || 0) + 1); }
+  $('renderLab').textContent = bars + ' bars · ' + fmtTime(secs);
+  $('renderStats').innerHTML = [
+    [evs.length, 'notes'], [nodes.size, 'distinct ratios'], [fmtTime(secs), 'duration @ ' + P.tempo + ' bpm'],
+    [(evs.length / bars).toFixed(1), 'notes / bar'], [entropy([...nodes.values()]).toFixed(2) + ' bits', 'pitch entropy']
+  ].map(([b, s]) => `<div><b>${b}</b><span>${s}</span></div>`).join('');
+  // histogram
+  const hc = $('cHist'), H = fitCanvas(hc); H.g.clearRect(0, 0, H.w, H.h);
+  const top = [...nodes.entries()].sort((a, b) => b[1] - a[1]).slice(0, 16), mx = top.length ? top[0][1] : 1, bw = H.w / Math.max(16, top.length);
+  top.forEach(([k, v], i) => {
+    const bh = (H.h - 34) * v / mx; H.g.fillStyle = '#e8b04a'; H.g.fillRect(i * bw + 3, H.h - 30 - bh, bw - 6, bh);
+    H.g.save(); H.g.translate(i * bw + bw / 2, H.h - 4); H.g.rotate(-0.6); H.g.fillStyle = '#9aa29e'; H.g.font = '10px ui-monospace, Menlo, monospace'; H.g.textAlign = 'left'; H.g.fillText(k, -4, 0); H.g.restore();
+  });
+}
+function entropy(counts) { const s = counts.reduce((a, b) => a + b, 0); return -counts.reduce((h, c) => h + (c / s) * Math.log2(c / s), 0); }
+function fmtTime(s) { const m = Math.floor(s / 60); return m + ':' + String(Math.round(s % 60)).padStart(2, '0'); }
+function baseName() { return 'latticedrift_' + SEED.replace(/[^a-z0-9_-]/gi, '') + '_r' + P.rule; }
+async function doExportMidi() {
+  const evs = exportEvents(); if (!evs) return;
+  lastRender = evs; drawRender(evs);
+  const tempo = EX.src === 'perf' ? (evs[0].perfTempo || P.tempo) : P.tempo;
+  const tagT = { velcode: 'JIvel', '12tet': '12tet', bend: 'JIbend' }[EX.tuning];
+  const base = baseName() + '_' + tagT + '_' + EX.layout;
+  const files = [];
+  if (EX.layout === 'pervoice') {
+    const vs = [...new Set(evs.map(e => e.voice))].sort();
+    for (const v of vs) files.push({ name: `${base}_voice${v + 1}.mid`, data: buildMidi(evs.filter(e => e.voice === v), { tuning: EX.tuning, format: 0, tempo, name: 'voice ' + (v + 1) }) });
+  } else {
+    files.push({ name: base + '.mid', data: buildMidi(evs, { tuning: EX.tuning, format: EX.layout === 'merged' ? 0 : 1, tempo, name: 'Lattice Drift' }) });
+  }
+  files.push({ name: base + '_preset.json', data: new TextEncoder().encode(snapshot()) });
+  await saveFiles(files, base + '_midi.zip');
+}
+async function doExportWav() {
+  const evs = lastRender || exportEvents(); if (!evs) return;
+  const tempo = P.tempo, tps = 480 * tempo / 60; // ticks per second
+  const end = Math.max(...evs.map(e => e.tick + e.durTicks)) / tps + 5;
+  if (end > 420) { toast('That render is ' + fmtTime(end) + '. Keep WAV exports under 7 minutes on iPad: shorten Length.'); return; }
+  toast('Rendering audio…', 8000);
+  const sr = 44100, OC = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+  const oc = new OC(2, Math.ceil(sr * end), sr);
+  const fx = makeFX(oc); fx.set(P); const nz = makeNoise(oc);
+  for (const e of evs) playNote(oc, fx, nz, e, e.tick / tps + 0.05, e.durTicks / tps, P);
+  const buf = await oc.startRendering();
+  const wav = encodeWav(buf);
+  await saveFiles([{ name: baseName() + '.wav', data: wav }], baseName() + '_wav.zip');
+}
+async function doCalib() {
+  // five notes on MIDI 48, velocity-coded -50 -25 0 +25 +50 cents (encoded by hand so +50 doesn't round up a key)
+  const devs = [-50, -25, 0, 25, 50], evs = devs.map((d, i) => ({ tick: i * 960, durTicks: 900 }));
+  const msgs = [];
+  evs.forEach((e, i) => { const vel = 64 + devs[i]; msgs.push({ tick: e.tick, ord: 2, bytes: [0x90, 48, vel] }, { tick: e.tick + e.durTicks, ord: 0, bytes: [0x80, 48, 0] }); });
+  const t = trackChunk([...metaMsgs(60, 'cents calibration -50 -25 0 +25 +50'), ...msgs]);
+  const data = new Uint8Array([...str4('MThd'), ...u32(6), ...u16(0), ...u16(1), ...u16(480), ...t]);
+  await saveFiles([{ name: 'latticedrift_cents_calibration.mid', data }], 'latticedrift_cents_calibration.zip');
+}
+
+/* ================= drambo view ================= */
+function buildScripts() {
+  const host = $('scripts');
+  for (const s of DRAMBO_SCRIPTS) {
+    const d = document.createElement('div');
+    d.innerHTML = `<h2>${s.title}</h2><p>${s.desc}</p><div class="row" style="margin-bottom:8px"><button class="copy">Copy code</button></div><pre class="code"></pre>`;
+    d.querySelector('pre').textContent = s.code;
+    d.querySelector('.copy').onclick = async () => {
+      try { await navigator.clipboard.writeText(s.code); toast('Copied: paste into an empty Code module'); }
+      catch (e) { const r = document.createRange(); r.selectNodeContents(d.querySelector('pre')); const sel = getSelection(); sel.removeAllRanges(); sel.addRange(r); toast('Clipboard blocked: code selected, use Copy from the menu'); }
+    };
+    host.appendChild(d);
+  }
+}
+
+/* ================= wiring ================= */
+function init() {
+  const sess = load(SESSION_KEY);
+  if (sess) { try { const o = JSON.parse(sess); P = Object.assign(defaults(), o.P); SEED = o.seed || SEED; if (Array.isArray(o.pads)) for (let i = 0; i < 16; i++) PADS[i] = o.pads[i] ? Object.assign(defaults(), o.pads[i]) : null; } catch (e) { } }
+  EFF = P;
+  buildControls(); buildSlots(); buildScripts(); bindCanvas(); buildPads(); buildFields(); syncUI(); refreshIdle();
+  $('bPlay').onclick = () => playing ? stopPlay() : startPlay();
+  $('bTest').onclick = testTone;
+  // any first touch anywhere also unlocks audio (iOS needs it inside a user gesture)
+  const firstTouch = () => { ensureAudio(); document.removeEventListener('touchend', firstTouch, true); document.removeEventListener('click', firstTouch, true); };
+  document.addEventListener('touchend', firstTouch, true); document.addEventListener('click', firstTouch, true);
+  $('bMutate').onclick = () => { mutate(0.08); syncUI(); onParam('mutate'); toast('Mutated (±8%)', 1000); };
+  $('bRandom').onclick = () => { randomize(); syncUI(); onParam('random'); toast('New parameter set (seed kept)', 1200); };
+  $('bDice').onclick = () => { SEED = 's' + Math.floor(Math.random() * 1e6).toString(36); syncUI(); onParam('seed'); if (playing) { stopPlay(); startPlay(); } };
+  $('seed').addEventListener('change', () => { SEED = $('seed').value.trim() || 'drift'; onParam('seed'); });
+  $('tabs').querySelectorAll('button').forEach(b => b.onclick = () => {
+    $('tabs').querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b));
+    document.querySelectorAll('.view').forEach(v => v.classList.toggle('active', v.id === 'view-' + b.dataset.v));
+    if (b.dataset.v === 'export') { if (!lastRender) doRender(); else drawRender(lastRender); }
+    dirty = true; scrollTo(0, 0);
+  });
+  segBind('srcSeg', 'src', () => { lastRender = null; doRender(); });
+  segBind('tunSeg', 'tuning', () => { $('tunNote').textContent = TUN_NOTES[EX.tuning]; });
+  segBind('laySeg', 'layout');
+  $('tunNote').textContent = TUN_NOTES[EX.tuning];
+  const sb = $('startBar'), lb = $('lenBars');
+  sb.oninput = () => { $('startVal').textContent = sb.value; }; lb.oninput = () => { $('lenVal').textContent = lb.value; };
+  sb.onchange = lb.onchange = () => { lastRender = null; doRender(); };
+  $('bRender').onclick = () => { lastRender = null; doRender(); };
+  $('bExportMidi').onclick = doExportMidi;
+  $('bExportWav').onclick = () => { lastRender = null; doExportWav().catch(e => toast('Audio render failed: ' + e.message)); };
+  $('bCalib').onclick = doCalib;
+  $('bStore').onclick = () => { storeArmed = !storeArmed; $('bStore').classList.toggle('on', storeArmed); $('slots').classList.toggle('arm', storeArmed); };
+  $('bCopyPreset').onclick = async () => { try { await navigator.clipboard.writeText(snapshot()); toast('Preset JSON copied'); } catch (e) { toast('Clipboard blocked in this view'); } };
+  $('bPastePreset').onclick = () => { $('pasteArea').value = ''; $('pasteModal').classList.add('show'); };
+  $('pasteCancel').onclick = () => $('pasteModal').classList.remove('show');
+  $('pasteOk').onclick = () => { try { applySnapshot($('pasteArea').value); $('pasteModal').classList.remove('show'); toast('Preset loaded'); } catch (e) { toast('Could not read preset: ' + e.message); } };
+  $('bSavePreset').onclick = () => saveFiles([{ name: baseName() + '_preset.json', data: new TextEncoder().encode(snapshot()) }], 'preset.zip');
+  $('fPreset').onchange = ev => { const f = ev.target.files[0]; if (!f) return; f.text().then(t => { applySnapshot(t); toast('Preset loaded'); }).catch(e => toast('Could not read: ' + e.message)); ev.target.value = ''; };
+  window.addEventListener('resize', () => { bifCanvas = null; dirty = true; });
+  document.addEventListener('visibilitychange', () => { if (document.hidden && playing) stopPlay(); });
+  requestAnimationFrame(frame);
+}
+init();
+</script>
+</body>
+</html>
